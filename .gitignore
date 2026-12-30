@@ -80,3 +80,6 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 .firebase/
+
+# The photo looks trial, put together with a menu that is not in this repo
+.looks-trial/

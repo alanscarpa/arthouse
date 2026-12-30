@@ -108,6 +108,37 @@ To switch it on: set the secrets `OPENAI_KEY` and `DEVICE_KEY`, take the `//` of
 
 A reported picture logs an error with `alert: look-reported`. Someone has to look at it within the week. Both alerts need a log alert in Cloud Monitoring on `jsonPayload.alert`.
 
+### Try the looks on one phone
+
+A trial that goes online without the shop, orders, the printer or any of their keys. It reaches the same model through fal, with a fixed amount of money that never fills up again (`purse.js`), and answers only a phone whose App Check debug token is registered. Photos with kids are refused. It has a database of its own, `looks`, and leaves the rules and data of version 1 alone. fal wants everyone who uses an app built on it to be 18, so this is not for the App Store.
+
+```sh
+# 1. Look first. All of this only reads.
+P=arthouse-571c6                                               # the same as PROJECT_ID in ArtHouse/GoogleService-Info.plist
+firebase projects:list                                         # is it there?
+gcloud billing projects describe $P                            # billingEnabled: true? If not, stop: only the owner turns it on
+firebase functions:secrets:get FAL_KEY --project <other app>   # is there a key to copy?
+
+# 2. Copy the key without showing it, only if step 1 found one. Otherwise the owner types it: leave off "--data-file -".
+firebase functions:secrets:access FAL_KEY --project <other app> | firebase functions:secrets:set FAL_KEY --project $P --data-file -
+
+# 3. Put it together and online. Nothing else is in this deploy.
+node functions/tools/trial.js build <menu folder>
+npm ci --prefix .looks-trial
+firebase deploy --config firebase.trial.json --project $P
+
+# 4. One real picture, the way the phone makes it. The token is the phone's, see "A debug build and the real server".
+read -rs APP_CHECK_TOKEN && export APP_CHECK_TOKEN
+node functions/tools/trial.js try $P v2/Arthouse/Samples/sample-dog-a.jpg royal /tmp/dog-royal.jpg
+
+# Undo
+firebase functions:delete looks looksSweep --region us-central1 --project $P
+firebase functions:secrets:destroy FAL_KEY --project $P
+firebase firestore:databases:delete looks --project $P
+```
+
+Orders stay practice ones: `firebase functions:list --project $P` shows `looks` and `looksSweep` and no `api`. Before the real `looks` goes online with the shop, delete the trial's.
+
 ## Tests
 
 ```sh
@@ -115,7 +146,7 @@ cd functions && npm ci && cd ../rules-test && npm ci && cd ..
 firebase emulators:exec --project demo-arthouse --only firestore,storage "npm --prefix functions test && node --test rules-test/rules.test.js"
 ```
 
-Stripe, the printer and the file store are stand-ins; the database is the real emulator. 78 server tests and 12 rules tests pass (2026-12-30). firebase-tools 16 needs Java 25; version 15 runs on 21.
+Stripe, the printer and the file store are stand-ins; the database is the real emulator. 84 server tests and 12 rules tests pass (2026-12-30). firebase-tools 16 needs Java 25; version 15 runs on 21.
 
 ## Logs
 
