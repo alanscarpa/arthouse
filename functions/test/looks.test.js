@@ -331,10 +331,16 @@ test('with a parent’s OK: only looks for kids, the gentler prompt, stricter ch
   assert.equal(s.painted[0].kids, true, 'so the maker picks the model for kids');
   assert.ok(s.asked.some(([kind]) => kind === 'afterKids') && s.asked.filter(([kind]) => kind === 'young').map(([, [q]]) => q).join() === 'PHOTO,AGAIN', 'two more looks, and no question about age');
   assert.equal((await s.doc(id)).guardian, 'g1');
+  const yes = (await db.doc(`yeses/${id}`).get()).data();
+  assert.deepEqual([yes.uid, yes.guardian, yes.text, Object.keys(yes).sort().join()], [ann, 'g1', 'Is it OK?', 'at,guardian,text,uid,until']);
   s.wait(61 * 60_000);
   await s.looks.sweep();
   await assert.rejects(s.looks.picture(ann, id), refused(404));
   assert.equal(s.files.size, 0);
+  assert.ok((await db.doc(`yeses/${id}`).get()).exists, 'the yes outlives the picture');
+  const grown = await s.go(ann, GROWN).catch(() => null);
+  assert.equal(grown, null);
+  assert.equal((await db.collection('yeses').where('uid', '==', ann).get()).size, 1, 'only a yes about kids is kept there');
 });
 
 test('someone who says there is a kid is believed, whatever the checks see', async () => {
@@ -345,7 +351,7 @@ test('someone who says there is a kid is believed, whatever the checks see', asy
 });
 
 test('a picture with a kid in it that is scary, older or less dressed is thrown away', async () => {
-  for (const wrong of ['scary', 'fighting', 'dangerous', 'grownUp', 'bodyFocus', 'changedAge', 'lessDressed', 'sexual']) {
+  for (const wrong of ['scary', 'fighting', 'dangerous', 'grownUp', 'bodyFocus', 'otherClothes', 'changedAge', 'lessDressed', 'sexual']) {
     const s = family({ says: { before: { person: true, maybeUnder18: true }, afterKids: { [wrong]: true } } }); const ann = person();
     await assert.rejects(s.go(ann, PARENT), because('made'), wrong);
     assert.deepEqual([s.files.size, await s.used(ann)], [0, 0]);

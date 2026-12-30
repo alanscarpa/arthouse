@@ -8,7 +8,7 @@ import { getApp } from 'firebase-admin/app';
 import { jpeg, lines, person, refused } from './help.js';
 import { createPurse } from '../purse.js';
 import { chunks } from '../chunks.js';
-import { fal, sideBySide } from '../look-fal.js';
+import { fal, sideBySide, unnamed } from '../look-fal.js';
 import { createLooks } from '../looks.js';
 import { createChecks, QUESTIONS, Refused } from '../look-check.js';
 import { checkMenu } from '../look-menu.js';
@@ -84,6 +84,7 @@ test('fal: a no from its filter is a friendly no; anything odd is a failure', as
   const make = (reply) => fal({ key: 'k', imageModel: 'm', more: { quality: 'high' }, checkModel: 'c', prices: PRICES, pay: async () => {}, fetch: async () => reply });
   const paint = (reply) => make(reply).paint({ photo: Buffer.from('x'), prompt: 'p', width: 1200, height: 1600 });
   await assert.rejects(paint(answer({ detail: [{ type: 'content_policy_violation', msg: 'no' }] }, 422)), (e) => e instanceof Refused);
+  await assert.rejects(paint(answer({ detail: [{ type: 'no_media_generated', msg: 'no' }] }, 422)), (e) => e instanceof Refused);
   await assert.rejects(paint(answer({ detail: 'Exhausted balance' }, 403)), refused(502));
   await assert.rejects(paint(answer({ images: [{ url: 'https://elsewhere.test/a.png' }] })), refused(502));
   await assert.rejects(make(answer({ output: 'I would rather not' })).ask('before', 'Q', { pictures: [Buffer.from('x')] }), refused(502));
@@ -116,6 +117,10 @@ test('fal: a photo with a kid goes to its own model, never to the other one', as
   assert.equal(calls.length, 2);
   await fal({ ...set, kidsModel: 'fal-ai/hunyuan-image/v3/instruct/edit' }).paint({ ...want, kids: true });
   assert.deepEqual([calls[2][1].enable_prompt_expansion, calls[2][1].image_urls.length], [false, 1]);
+  const google = fal({ ...set, kidsModel: 'fal-ai/nano-banana-2/edit' });
+  await google.paint({ ...want, kids: true }); await google.paint({ ...want, width: 1600, height: 1200, kids: true });
+  const [, sent] = calls[3];
+  assert.deepEqual([sent.aspect_ratio, calls[4][1].aspect_ratio, sent.resolution, sent.enable_web_search, sent.enable_image_search, 'image_size' in sent, sent.sync_mode], ['3:4', '4:3', '2K', false, false, false, true]);
 });
 
 test('fal: describes a photo with the checker, and a broken answer never shows in the error', async () => {
@@ -250,4 +255,11 @@ test('the whole trial with kids on: no parent’s OK, no picture; with it the ph
   assert.deepEqual(drew(), ['fal-ai/qwen-image-edit-2511'], 'also when every check sees only grown-ups');
   await go();
   assert.deepEqual(drew(), ['blackforestlabs/flux-3/klein/edit-image'], 'grown-ups only');
+});
+
+test('the text people say yes to has to name everyone who gets the photo', () => {
+  const text = 'fal draws it, OpenAI and Thorn help look for abuse.';
+  assert.deepEqual(unnamed(text, ['blackforestlabs/flux-3/klein/edit-image', 'fal-ai/qwen-image-edit-2511', null]), []);
+  assert.deepEqual(unnamed(text, ['m', 'fal-ai/nano-banana-2/edit']), ['Google']);
+  assert.deepEqual(unnamed('fal draws it.', ['m']), ['OpenAI', 'Thorn']);
 });

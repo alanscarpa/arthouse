@@ -25,11 +25,12 @@ const DAY = 24 * HOUR;
 export const KEEP_HOURS = 24;
 export const KEEP_REPORTED_DAYS = 7;
 // With kids in it a picture is only kept in case the connection dropped, or for a person to look at a report.
+export const KEEP_KIDS_HOURS = 1;
+export const KEEP_KIDS_REPORTED_HOURS = 24;
+export const KEEP_YES_DAYS = 3 * 365;
 // A second go has to end before this function is stopped, at 300 seconds. The model for kids takes over a
 // minute. A phone that stopped waiting asks what became of its picture.
 const TIME_FOR_ANOTHER = 120_000;
-export const KEEP_KIDS_HOURS = 1;
-export const KEEP_KIDS_REPORTED_HOURS = 24;
 const WAIT = 15 * 60_000; // for the photo
 const STUCK = 10 * 60_000; // longer than the function may run
 const LONG = 1536; // what we send on: plenty for a face, small enough to be quick
@@ -204,10 +205,14 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
         }
       }
       const id = newId();
-      await looks.doc(id).create({
+      const batch = db.batch();
+      batch.create(looks.doc(id), {
         uid, status: 'waiting', look: look?.id ?? 'words', ...(own ? { words: body.words.trim() } : {}),
         agreed: m.agree.version, ...(m.adult ? { adult: m.adult.version } : {}), ...(guardian ? { guardian: m.guardian.version } : {}), tapId: tapId ?? null, madeAt: null, dropAt: new Date(now() + WAIT),
       });
+      // The parent's yes outlives the picture: who, when and to which words. Nothing about the photo or the kid.
+      if (guardian) batch.create(db.doc(`yeses/${id}`), { uid, guardian: m.guardian.version, text: m.guardian.text, at: new Date(now()), until: new Date(now() + KEEP_YES_DAYS * DAY) });
+      await batch.commit();
       return { id, left: await left(uid) };
     },
 

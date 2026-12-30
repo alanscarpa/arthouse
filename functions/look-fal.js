@@ -20,11 +20,17 @@ const AT_FAL = /^nvidia\//;
 const ROUTER = 'openrouter/router/vision';
 const NUDITY = 'fal-ai/imageutils/nsfw';
 // FLUX.3's maker forbids photos of anyone under 18 in its terms, so no setting can send one there.
+const GOOGLE = /^google\/|nano-banana|gemini|imagen/i;
+/** Companies that get to see a photo or check it, whose name has to be in the text people say yes to (support at fal, 2026-12-30). */
+export const unnamed = (text, models) => ['fal', 'OpenAI', 'Thorn', ...(models.some((m) => GOOGLE.test(m ?? '')) ? ['Google'] : [])].filter((name) => !text.includes(name));
+export const isGoogle = (model) => GOOGLE.test(model ?? '');
 const NO_KIDS = /^blackforestlabs\/|flux-3/i;
 const BARE = 0.1; // from 0 to 1. Our own pictures get about 0.0002, a painted nude 0.67 (tried 2026-12-30).
 
 // What a model needs besides the photo and the prompt. Some would have another model rewrite our prompt first.
+// Google's takes a shape and a size by name. 2K is made a little smaller for us; 1K would have to be blown up.
 const OWN = [
+  [GOOGLE, (avoid, wide) => ({ aspect_ratio: wide ? '4:3' : '3:4', resolution: '2K', safety_tolerance: '2', enable_web_search: false, enable_image_search: false, limit_generations: true })],
   [/^blackforestlabs\/flux-3\/|hunyuan-image/, () => ({ enable_prompt_expansion: false })],
   [/qwen-image-edit/, (avoid) => (avoid ? { negative_prompt: avoid } : {})],
 ];
@@ -66,7 +72,7 @@ export function fal({ key, imageModel, more = {}, kidsModel = null, kidsMore = {
     log({ path, status: response.status, units: response.headers.get('x-fal-billable-units'), usage: answer?.usage ?? null });
     if (response.ok && answer) return answer;
     const first = Array.isArray(answer?.detail) ? answer.detail[0] : null;
-    if (first?.type === 'content_policy_violation') throw new Refused('made', 'the maker refused');
+    if (['content_policy_violation', 'no_media_generated'].includes(first?.type)) throw new Refused('made', 'the maker refused');
     throw odd(`${path}: ${response.status} ${first?.type ?? ''} ${first?.msg ?? (typeof answer?.detail === 'string' ? answer.detail : '')}`);
   }
 
@@ -94,9 +100,9 @@ export function fal({ key, imageModel, more = {}, kidsModel = null, kidsMore = {
       if (kids && NO_KIDS.test(model)) throw odd('this model must not get photos with kids');
       await pay((kids && prices.kids) || prices.paint, 'paint');
       const answer = await call(model, {
-        ...Object.assign({}, ...OWN.filter(([name]) => name.test(model)).map(([, own]) => own(avoid))),
+        ...Object.assign({}, ...OWN.filter(([name]) => name.test(model)).map(([, own]) => own(avoid, width > height))),
         ...(kids ? kidsMore : more), prompt, [model.includes('hidream') ? 'reference_image_urls' : 'image_urls']: [dataUrl(photo)],
-        image_size: { width, height }, num_images: 1, output_format: 'png', sync_mode: true,
+        ...(isGoogle(model) ? {} : { image_size: { width, height } }), num_images: 1, output_format: 'png', sync_mode: true,
       }, 145);
       // Their own filter doesn't say no: it hands back a black picture.
       if ([answer.has_nsfw_concepts ?? []].flat().some(Boolean)) throw new Refused('made', 'their filter');

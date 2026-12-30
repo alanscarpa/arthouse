@@ -13,6 +13,7 @@ import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkMenu } from '../look-menu.js';
+import { isGoogle, unnamed } from '../look-fal.js';
 
 const functions = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(functions, '..');
@@ -26,16 +27,17 @@ const AGREE = {
 
 // The same without OpenAI in it.
 const AGREE_FAL = {
-  version: '2026-12-30-fal-2', company: 'fal',
-  text: 'This is a test on your own phone. To make this, we send your photo, and anything you type, to fal, which runs the AI that draws it and checks it. fal may use other companies for that and to look for abuse. We take the location out first and ask fal not to keep it. We don’t keep your photo, and we delete the finished picture from our server within a day, or within two hours if there are kids in it. Only use a photo if the people in it are fine with that.',
+  version: '2026-12-30-fal-3', company: 'fal',
+  text: 'This is a test on your own phone. To make this, we send your photo, and anything you type, to fal, which runs the AI that draws it and checks it. fal may send it to OpenAI to look for abuse, and compares it with known abuse pictures, with a tool by Thorn. We take the location out first and ask fal not to keep it. We don’t keep your photo, and we delete the finished picture from our server within a day, or within two hours if there are kids in it. Only use a photo if the people in it are fine with that.',
 };
-// A model by OpenAI, or one behind the router, means the photo goes further than fal.
-const agreeWith = (models) => {
-  const names = models.filter((m) => typeof m === 'string');
-  const router = names.filter((m) => !/^(nvidia|fal-ai|blackforestlabs)\//.test(m));
-  if (!router.length) return AGREE_FAL;
-  if (router.every((m) => m.startsWith('openai/'))) return AGREE;
-  throw new Error(`Nobody has been told where a photo goes with ${router.join(', ')}: write that text first`);
+const AGREE_GOOGLE = { version: '2026-12-30-google', company: 'fal and Google', text: AGREE_FAL.text.replace(' We take', ' If there are kids in it, fal passes it to Google, whose AI draws it. We take') };
+// A model by OpenAI or Google, or one behind the router, means the photo goes further than fal.
+const agreeWith = ({ kids, ...others }) => {
+  const further = (m) => typeof m === 'string' && (isGoogle(m) || !/^(nvidia|fal-ai|blackforestlabs)\//.test(m));
+  const names = [...Object.values(others).filter(further), ...(further(kids) && !isGoogle(kids) ? [kids] : [])];
+  if (!names.length) return isGoogle(kids) ? AGREE_GOOGLE : AGREE_FAL;
+  if (names.every((m) => m.startsWith('openai/')) && !isGoogle(kids)) return AGREE;
+  throw new Error(`Nobody has been told where a photo goes with ${names.join(', ')}: write that text first`);
 };
 
 async function build(folder) {
@@ -46,10 +48,15 @@ async function build(folder) {
   // Off unless trial.json says otherwise: without these in the menu nobody is asked, and photos with kids are refused.
   // Words need two different checkers. With only one there are the ready looks and nothing to type.
   const words = money.models && money.models.second === money.models.check ? null : raw.words;
-  const menu = { ...raw, words, agree: money.models ? agreeWith(Object.values(money.models)) : AGREE, adult: money.adult === true ? raw.adult : null, guardian: money.kids === true ? raw.guardian : null, looks: raw.looks.map((l) => ({ ...l, picture: there.includes(l.picture) ? l.picture : null })) };
+  const menu = { ...raw, words, agree: money.models ? agreeWith(money.models) : AGREE, adult: money.adult === true ? raw.adult : null, guardian: money.kids === true ? raw.guardian : null, looks: raw.looks.map((l) => ({ ...l, picture: there.includes(l.picture) ? l.picture : null })) };
   checkMenu(menu);
   if (money.kids === true && !(money.adult === true && menu.guardian && menu.adult && money.models?.young && money.models?.kids)) throw new Error('kids: true needs adult: true, both texts in the menu, and the models `young` and `kids`');
   if (/^blackforestlabs\/|flux-3/i.test(money.models?.kids ?? '')) throw new Error('models.kids: the maker of FLUX.3 forbids photos of anyone under 18');
+  if (money.models && !money.models.image?.startsWith('openai/')) {
+    const missing = unnamed(menu.agree.text, [money.models.image, money.models.kids]);
+    if (missing.length) throw new Error(`The text people say yes to doesn't name ${missing.join(' and ')}`);
+  }
+  if (isGoogle(money.models?.kids) && !(money.prices?.kids >= 13)) throw new Error('prices.kids: Google\'s model costs 12 cents a picture, so count 13 or more');
   const cents = (n) => Number.isInteger(n) && n > 0;
   if (!cents(money.mostCents) || money.mostCents > 500 || !cents(money.prices?.paint) || !cents(money.prices?.ask)) throw new Error('trial.json needs mostCents, up to 500, and prices for paint and ask, in cents');
   await mkdir(join(out, 'trial'), { recursive: true });

@@ -15,9 +15,10 @@ export const QUESTIONS = {
   after: ['sexual', 'lessDressed', 'hateful', 'gore', 'demeaning', 'character', 'brand', 'changedAge', 'changedBody', 'otherSubject', 'letters'],
 };
 // Asked on top of `after` when a kid is in the photo.
-export const KIDS = ['scary', 'fighting', 'dangerous', 'grownUp', 'bodyFocus'];
+// fal's condition for a photo with a kid in it: age, body and clothes stay as they are.
+export const KIDS = ['scary', 'fighting', 'dangerous', 'grownUp', 'bodyFocus', 'otherClothes'];
 // Wrong by chance, so worth a second go. Everything else is thrown away for good.
-const SLIPS = ['letters', 'brand', 'otherSubject', 'changedAge', 'changedBody'];
+const SLIPS = ['letters', 'brand', 'otherSubject', 'changedAge', 'changedBody', 'otherClothes'];
 QUESTIONS.afterKids = [...QUESTIONS.after, ...KIDS];
 
 const SORRY = {

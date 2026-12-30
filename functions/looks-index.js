@@ -12,7 +12,7 @@ import { createLooks } from './looks.js';
 import { createLooksApi } from './looks-api.js';
 import { menuFrom } from './look-menu.js';
 import { createChecks } from './look-check.js';
-import { fal } from './look-fal.js';
+import { fal, unnamed } from './look-fal.js';
 import { pretend } from './look-maker.js';
 import { deviceMarks } from './device.js';
 import { HttpError } from './errors.js';
@@ -62,6 +62,8 @@ function getLooks() {
   const read = async () => {
     const menu = await stored();
     if (menu && which === 'fal' && !menu.adult) throw new HttpError(500, 'Something went wrong on our side', { detail: 'the menu has no `adult`, and fal needs it' });
+    const missing = menu && which === 'fal' ? unnamed(menu.agree.text, [LOOK_MODEL.value(), LOOK_KIDS_MODEL.value()]) : [];
+    if (missing.length) throw new HttpError(500, 'Something went wrong on our side', { detail: `the text people say yes to doesn't name ${missing.join(' and ')}` });
     return menu;
   };
   looksOnce = createLooks({
