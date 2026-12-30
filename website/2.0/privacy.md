@@ -6,8 +6,10 @@
 
 **When you order:** we keep the photo you want printed, your name, address, email and what you ordered. Lumaprints prints and ships it, so they get the picture, your name and your address. Stripe takes the payment. We never see your card number. We take the location out of your photo first.
 
+**If you turn a photo into art:** only then, and only after you say yes in the app, we send that photo and anything you type to OpenAI, whose AI draws it. We take the location out first. OpenAI doesn't train its AI on it and may hold it for up to 30 days to check for abuse. We don't keep the photo. We delete the finished picture from our server after a day; your phone keeps its copy. To keep the free tries fair, Apple tells us whether this iPhone has used some, without telling us whose it is. *(Only goes in once this is switched on.)*
+
 **How long:** a photo you didn't pay for is deleted after a day. A photo you ordered is deleted 30 days after you pay, the address after 180 days. We keep the rest of the order for our books.
 
-**Crashes and use:** Google's Firebase tells us when the app crashes and which screens are used. No ads, no tracking across other apps.
+**Crashes and use:** Google's Firebase tells us when the app crashes and counts a few taps, like a photo picked or a size opened. No ads, no tracking across other apps.
 
 **Delete something:** write to us with your order number. *(Contact still to be picked.)*
