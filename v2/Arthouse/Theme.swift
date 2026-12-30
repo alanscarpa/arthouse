@@ -40,6 +40,8 @@ enum Look {
         case "animals", "flowers": return (pair(0xFFB3D9, 0xFFB3D9), dark)
         case "snacks": return (green, white)
         case "nature": return (pair(0x8ED1FF, 0x8ED1FF), dark)
+        case "japan": return (pair(0xC8283C, 0xC8283C), white)
+        case "space": return (pair(0xC9B8FF, 0xC9B8FF), dark)
         case "retro": return (pair(0xFF9A3D, 0xFF9A3D), dark)
         case "famous": return (pair(0x7A4BE0, 0x7A4BE0), white)
         default: return (button, onButton)

@@ -85,9 +85,50 @@ struct Genre: Identifiable, Equatable {
     let id: String
     let name: String
 
-    static let all = [
-        ("funny", "Funny"), ("abstract", "Abstract"), ("words", "Words"), ("animals", "Cats & co"), ("snacks", "Snacks"),
-        ("japan", "Japan"), ("nature", "Outside"), ("retro", "Retro"), ("flowers", "Flowers"), ("remix", "Remixes"), ("famous", "Old bangers"),
-        ("space", "Space"), ("music", "Music"), ("minimal", "Minimal"),
-    ].map { Genre(id: $0.0, name: $0.1) }
+    /// The poster on its tile in the menu, while we have it. Without one, the menu picks.
+    var cover: String?
+
+    static let all: [Genre] = named.map { Genre(id: $0.0, name: $0.1, cover: $0.2) }
+
+    private static let named: [(String, String, String?)] = [
+        ("funny", "Funny", "fine-dining"), ("animals", "Cats & co", "it-fits"), ("abstract", "Abstract", "wobbly-floor"), ("words", "Words", "brb"),
+        ("snacks", "Snacks", "nailed-it"), ("japan", "Japan", "wave-loud"), ("nature", "Outside", "nobody-here"), ("retro", "Retro", "echo"),
+        ("flowers", "Flowers", "sunflowers-loud"), ("remix", "Remixes", nil), ("famous", "Old bangers", "starry-loud"),
+        ("space", "Space", "personal-space"), ("music", "Music", nil), ("minimal", "Minimal", nil),
+    ]
+}
+
+/// A genre as a tile: a poster to show, and how many there are.
+struct GenreShelf: Identifiable {
+    let genre: Genre
+    let cover: ArtPiece
+    let count: Int
+    var id: String { genre.id }
+}
+
+/// How much wider to draw the tabs in a line that scrolls, so that the one at the right edge of the
+/// screen is cut about in half. A line that happens to end between two tabs looks like all there is.
+enum TabFit {
+    static let most = 32
+
+    /// `widths` are the tabs' own, `lead` is the space before the first one. The answer goes on every tab.
+    static func extra(_ widths: [Double], gap: Double, lead: Double, shown: Double) -> Double {
+        var best = (extra: 0.0, off: Double.infinity)
+        for step in 0...most {
+            guard let part = cut(widths, extra: Double(step), gap: gap, lead: lead, shown: shown) else { break }
+            let off = abs(part - 0.55)
+            if off < best.off - 0.001 { best = (Double(step), off) }
+        }
+        return best.extra
+    }
+
+    /// How much of the tab at the edge shows, 0 to 1. Nil when they all fit.
+    static func cut(_ widths: [Double], extra: Double, gap: Double, lead: Double, shown: Double) -> Double? {
+        var x = lead
+        for width in widths {
+            if x + width + extra > shown { return max(shown - x, 0) / (width + extra) }
+            x += width + extra + gap
+        }
+        return nil
+    }
 }

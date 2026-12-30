@@ -157,6 +157,22 @@ check(starter.art.allSatisfy { $0.sizes.contains("12x16") && $0.sizes.contains("
 let genres = Set(starter.art.flatMap(\.genres))
 check(genres.isSubset(of: Set(Genre.all.map(\.id))), "genres with a tab: \(genres)")
 check(PickThree(ArtEngine(starter.art)).shown.count == 9, "nine to tap")
+let shelves = ArtEngine(starter.art).shelves(Taste())
+check(shelves.map(\.id).prefix(2) == ["funny", "animals"], "cats come second: \(shelves.map(\.id))")
+check(Set(shelves.map(\.cover.id)).count == shelves.count && shelves.allSatisfy { $0.cover.genres.contains($0.id) && $0.count >= 3 }, "each genre has its own cover")
+check(shelves.allSatisfy { $0.cover.id == $0.genre.cover }, "and it is the one we chose")
+
+// The line of genres always ends in a tab that is cut through, on every phone and at every text size.
+let tabs = [77.0, 66, 93, 86, 69, 73, 66, 80, 61, 112, 66]
+for bigger in [1.0, 1.1, 1.24] {
+    for shown in stride(from: 190.0, through: 330, by: 1) {
+        let widths = tabs.map { $0 * bigger }
+        let extra = TabFit.extra(widths, gap: 8, lead: 4, shown: shown)
+        let part = TabFit.cut(widths, extra: extra, gap: 8, lead: 4, shown: shown) ?? 0
+        check((0.25...0.85).contains(part), "\(part) of a tab at the edge, \(shown) wide")
+    }
+}
+check(TabFit.extra([60, 60], gap: 8, lead: 4, shown: 300) == 0, "nothing to hint at when they all fit")
 
 print(failed == 0 ? "All good" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

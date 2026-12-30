@@ -18,6 +18,8 @@ enum TrackEvent: String, CaseIterable {
     case artOpened = "art_opened"
     case artSaved = "art_saved"
     case searched = "art_searched"
+    case genresOpened = "genres_opened"
+    case genrePicked = "genre_picked"
     case deckAnswered = "deck_answered"
     case deckDone = "deck_done"
     case wallMissed = "wall_missed"

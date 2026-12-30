@@ -258,6 +258,19 @@ struct ArtEngine {
         Genre.all.filter { genre in art.lazy.filter { $0.genres.contains(genre.id) }.count >= least }
     }
 
+    /// Every genre with what's in it for them. No poster covers two.
+    func shelves(_ taste: Taste) -> [GenreShelf] {
+        var used: Set<String> = []
+        return genres().compactMap { genre in
+            let inside = pieces(genre: genre.id, taste)
+            let free = inside.filter { !used.contains($0.id) }
+            let own = free.filter { $0.genres.first == genre.id }
+            guard let cover = free.first(where: { $0.id == genre.cover }) ?? own.first(where: \.pick) ?? own.first ?? free.first(where: \.pick) ?? free.first ?? inside.first else { return nil }
+            used.insert(cover.id)
+            return GenreShelf(genre: genre, cover: cover, count: inside.count)
+        }
+    }
+
     func pieces(genre: String, _ taste: Taste) -> [ArtPiece] {
         ArtEngine.sorted(art.filter { $0.genres.contains(genre) && !blocked(taste, $0) }) { score(taste, $0) }
     }

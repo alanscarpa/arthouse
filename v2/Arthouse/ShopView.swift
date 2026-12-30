@@ -12,7 +12,9 @@ struct ShopView: View {
     @EnvironmentObject private var gallery: Gallery
     @EnvironmentObject private var shop: Shop
     @State private var text = ""
+    /// Nil is "For you".
     @State private var genre: String?
+    @State private var menu = false
     @State private var opened: Opened?
     @State private var rooms = false
     @FocusState private var typing: Bool
@@ -20,25 +22,30 @@ struct ShopView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !text.trimmingCharacters(in: .whitespaces).isEmpty {
-                        results(gallery.search.find(text, gallery.taste))
-                    } else if let genre {
-                        grid(gallery.engine.pieces(genre: genre, gallery.taste), from: "genre").padding(.top, 10)
-                    } else {
-                        rows
+            ScrollViewReader { page in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !text.trimmingCharacters(in: .whitespaces).isEmpty {
+                            results(gallery.search.find(text, gallery.taste))
+                        } else if let genre {
+                            grid(gallery.engine.pieces(genre: genre, gallery.taste), from: "genre").padding(.top, 10)
+                        } else {
+                            rows
+                        }
                     }
+                    .padding(.bottom, 30)
+                    .id("top")
                 }
-                .padding(.bottom, 30)
+                .scrollDismissesKeyboard(.immediately)
+                .refreshable { await gallery.load() }
+                .onChange(of: genre) { page.scrollTo("top", anchor: .top) }
             }
-            .scrollDismissesKeyboard(.immediately)
-            .refreshable { await gallery.load() }
         }
         .background(Look.page)
         .foregroundStyle(Look.ink)
         .fullScreenCover(item: $opened) { WallScreen(opened: $0) }
         .sheet(isPresented: $rooms) { RoomSheet() }
+        .sheet(isPresented: $menu) { GenreSheet(genre: genre) { pick($0, from: "menu") } }
         .trackScreen(.shop)
         .fullScreenCover(item: $start) { LookFlow(start: $0) }
         .fullScreenCover(item: $kept) { KeptLookScreen(kept: $0) }
@@ -79,32 +86,21 @@ struct ShopView: View {
             .onTapGesture { typing = true }
             .padding(.horizontal, Look.side)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    tab("For you", on: genre == nil, colors: (Look.button, Look.onButton)) { genre = nil }
-                    ForEach(gallery.engine.genres()) { one in
-                        tab(one.name, on: genre == one.id, colors: Look.genre(one.id)) { genre = one.id }
-                    }
-                }
-                .padding(.horizontal, Look.side)
-            }
+            GenreBar(genres: gallery.engine.genres(), genre: genre) {
+                typing = false
+                Track.event(.genresOpened)
+                menu = true
+            } pick: { pick($0, from: "bar") }
         }
         .padding(.top, 8)
         .padding(.bottom, 10)
     }
 
-    private func tab(_ name: String, on: Bool, colors: (back: Color, text: Color), tap: @escaping @MainActor () -> Void) -> some View {
-        Button {
-            text = ""
-            typing = false
-            tap()
-        } label: {
-            Text(name).font(.gabarito(17, .extraBold)).padding(.horizontal, 16).frame(minHeight: 44)
-                .background(on ? colors.back : Look.field, in: .rect(cornerRadius: Look.small))
-                .foregroundStyle(on ? colors.text : Look.ink)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+    private func pick(_ id: String?, from place: String) {
+        text = ""
+        typing = false
+        Track.event(.genrePicked, ["genre": id ?? "for-you", "place": place])
+        genre = id
     }
 
     // MARK: Rows

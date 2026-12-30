@@ -175,7 +175,7 @@ Google Analytics, with the names every app of the owner uses, so they can stand 
 | Art to a print | `art_opened`, `paywall_seen` (the sizes and prices), `begin_checkout`, `purchase`. Left: `checkout_left` |
 | Their wall | screen `camera`, `permission_answered`, `win`. Trouble: `wall_missed` |
 | Photo to a look | `look_card_opened`, `photo_picked`, screen `looks`, `look_asked`, `win`, `paywall_seen` with `place: look`. Left: `look_left` with `kind`: as-is, said-no, cancelled or new-terms, and `look_refused` with `kind`: rules or tries |
-| What they like | `art_saved` (hearts and yeps), `deck_answered`, `deck_done`, `size_picked`, `art_searched` with a band for how many it found, `share` once it really left the app |
+| What they like | `art_saved` (hearts and yeps), `deck_answered`, `deck_done`, `size_picked`, `art_searched` with a band for how many it found, `genres_opened`, `genre_picked` with `place`: bar or menu, `share` once it really left the app |
 | What broke | `action_failed` with our name for it and the error's number. The same name in Crashlytics has the reason |
 
 **Screens** (`screen_view`): first, shop, deck, saved, photo, wall, camera, zoom, looks, orders, settings.
