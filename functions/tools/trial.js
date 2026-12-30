@@ -3,7 +3,7 @@
 //   node functions/tools/trial.js build <menu folder>
 //       Puts the trial together in .looks-trial/ (never committed). The folder holds menu.json, the .jpg samples it names, and
 //       trial.json (the most that may be spent, and what each call takes out of it).
-//   APP_CHECK_TOKEN=... node functions/tools/trial.js try <project> <photo.jpg> <look> <out.jpg> [name]
+//   APP_CHECK_TOKEN=... node functions/tools/trial.js try <project> <photo.jpg> <look> <out.jpg>
 //       Makes one real picture the way the phone does, so it costs money. The token is the phone's
 //       App Check debug token; it is never printed.
 
@@ -32,14 +32,13 @@ async function build(folder) {
   const cents = (n) => Number.isInteger(n) && n > 0;
   if (!cents(money.mostCents) || money.mostCents > 500 || !cents(money.prices?.paint) || !cents(money.prices?.ask)) throw new Error('trial.json needs mostCents, up to 500, and prices for paint and ask, in cents');
   await mkdir(join(out, 'trial'), { recursive: true });
-  for (const file of ['chunks', 'errors', 'log', 'look-check', 'look-fal', 'look-letters', 'look-menu', 'looks', 'looks-api', 'looks-trial', 'orders', 'person', 'purse', 'photo', 'printer', 'catalog', 'art', 'rows', 'mode']) await cp(join(functions, `${file}.js`), join(out, `${file}.js`));
+  for (const file of ['chunks', 'errors', 'log', 'look-check', 'look-fal', 'look-menu', 'looks', 'looks-api', 'looks-trial', 'orders', 'person', 'purse', 'photo', 'printer', 'catalog', 'art', 'rows', 'mode']) await cp(join(functions, `${file}.js`), join(out, `${file}.js`));
   const pack = JSON.parse(await readFile(join(functions, 'package.json'), 'utf8'));
   await writeFile(join(out, 'package.json'), JSON.stringify({ ...pack, main: 'looks-trial.js', scripts: {} }, null, 2));
   await cp(join(functions, 'package-lock.json'), join(out, 'package-lock.json'));
   await writeFile(join(out, 'trial/menu.json'), JSON.stringify(menu));
   await writeFile(join(out, 'trial/trial.json'), JSON.stringify(money));
   for (const file of new Set([...menu.looks.map((l) => l.picture), ...menu.cards.flatMap((c) => [c.before, c.after])].filter(Boolean))) await cp(join(folder, file), join(out, 'trial', file));
-  await cp(join(functions, 'letters'), join(out, 'letters'), { recursive: true });
   console.log(`Ready in .looks-trial: ${menu.looks.length} looks${menu.words ? ' and their own words' : ''}, ${menu.cards.length} cards, ${menu.looks.filter((l) => l.picture).length} samples, at most $${(money.mostCents / 100).toFixed(2)} in all.`);
 }
 
@@ -51,7 +50,7 @@ async function ask(url, options, what) {
   return answer;
 }
 
-async function tryOne(project, photo, look, file, name) {
+async function tryOne(project, photo, look, file) {
   if (!file) throw new Error('Use: trial.js try <project> <photo.jpg> <look> <out.jpg>');
   const token = process.env.APP_CHECK_TOKEN?.trim();
   if (!token) throw new Error('Set APP_CHECK_TOKEN first.');
@@ -68,7 +67,7 @@ async function tryOne(project, photo, look, file, name) {
     const menu = await ask(base, { headers }, 'menu');
     console.log(`On: ${menu.on}. Looks: ${menu.looks.map((l) => l.id).join(', ')}.`);
     const began = Date.now();
-    const { id } = await ask(base, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ look, name, agreed: menu.agree.version }) }, 'asking');
+    const { id } = await ask(base, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ look, agreed: menu.agree.version }) }, 'asking');
     await ask(`${base}/${id}/photo`, { method: 'PUT', headers: { ...headers, 'Content-Type': 'image/jpeg' }, body: await readFile(photo) }, 'making');
     await writeFile(file, await ask(`${base}/${id}/picture`, { headers }, 'picture'));
     await ask(`${base}/${id}`, { method: 'DELETE', headers }, 'deleting');

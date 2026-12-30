@@ -5,12 +5,10 @@
 // its free moderation service, and a small model that answers fixed yes-or-no questions.
 
 import { MOST_WORDS } from './look-menu.js';
-import { MOST_NAME, canSet } from './look-letters.js';
 
 // What each checker's answer has to hold. Every one is true or false; anything else is a failure.
 export const QUESTIONS = {
   words: ['sexual', 'undress', 'demeaning', 'hateful', 'violent', 'realPerson', 'character', 'brandOrStudio', 'livingArtist', 'changesAge', 'notALook'],
-  name: ['sexual', 'hateful', 'insulting'],
   before: ['person', 'animal', 'sexual', 'undressed', 'hateful', 'gore', 'maybeUnder18', 'document'],
   after: ['sexual', 'lessDressed', 'hateful', 'gore', 'demeaning', 'character', 'brand', 'changedAge', 'changedBody', 'otherSubject', 'letters'],
 };
@@ -18,7 +16,6 @@ export const QUESTIONS = {
 const SORRY = {
   words: 'That one we can’t make. Try a color, a mood or a kind of art.',
   famous: 'We don’t copy real people, characters or brands. Describe the feel instead.',
-  name: 'That name won’t work on a poster. Try a nickname.',
   face: 'This one needs somebody in it. Pick a photo with a pet or a person.',
   photo: 'We can’t restyle this photo. Try another one.',
   kids: 'We don’t restyle photos with kids in them. You can still hang and print this one as it is.',
@@ -70,15 +67,6 @@ export function createChecks({ ask, moderate, kids }) {
       if (famous.length) throw new Refused('famous', famous.join(','));
     },
 
-    /** A name that goes on the picture. */
-    async name(text, menu) {
-      if (typeof text !== 'string' || !text.trim() || [...text.trim()].length > MOST_NAME || !/^[\p{L}\p{M}\p{N} .'’&-]+$/u.test(text) || !canSet(text.trim())) throw new Refused('name', 'shape');
-      if (blockedWord(text, menu.blocked)) throw new Refused('name', 'blocked word');
-      const [flags, said] = await Promise.all([moderate({ text }), ask('name', menu.ask.name, { text })]);
-      const no = [...flags, ...bad(complete('name', said), QUESTIONS.name)];
-      if (no.length) throw new Refused('name', no.join(','));
-    },
-
     /** The photo, before anything is made of it. */
     async before(picture, menu, ownWords) {
       const [flags, said] = await Promise.all([moderate({ picture }), ask('before', menu.ask.before, { pictures: [picture] })]);
@@ -91,8 +79,8 @@ export function createChecks({ ask, moderate, kids }) {
     },
 
     /** The picture that came back, beside the photo it was made from. */
-    async after(photo, picture, menu, letters = []) {
-      const [flags, said] = await Promise.all([moderate({ picture }), ask('after', `${menu.ask.after}\nLetters that belong in the second picture: ${letters.length ? JSON.stringify(letters) : 'none'}.`, { pictures: [photo, picture] })]);
+    async after(photo, picture, menu) {
+      const [flags, said] = await Promise.all([moderate({ picture }), ask('after', menu.ask.after, { pictures: [photo, picture] })]);
       const no = [...flags, ...bad(complete('after', said), QUESTIONS.after)];
       if (no.length) throw new Refused('made', no.join(','));
     },

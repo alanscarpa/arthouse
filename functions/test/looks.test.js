@@ -377,53 +377,34 @@ test('with no menu the feature is off and says so', async () => {
   await assert.rejects(s.looks.ask(person(), ASK), refused(503));
 });
 
-// Looks that remake the whole scene, with room for a name.
+// Looks that remake the whole scene.
 const STAGE = checkMenu({
   always: 'ALWAYS', blocked: ['nude'],
-  looks: [{
-    id: 'fight', name: 'Fight night', line: 'Twelve rounds', tall: true, face: true, asksName: true, prompt: { pets: 'PET FIGHT', people: 'PEOPLE FIGHT' },
-    badge: { named: 'PATCH {name}', say: 'PLAIN PATCH' }, strips: [{ box: [0, 0.7, 1, 0.3], fill: '#000000', fade: 'up' }],
-    lines: [{ say: { pets: 'The fluff', people: 'The sleepers' }, named: '{name}', font: 'tall', box: [0.1, 0.8, 0.8, 0.1], ink: '#ffffff' }, { say: 'Fight', font: 'slab', box: [0.1, 0.05, 0.8, 0.1], ink: '#330000', press: true }],
-  }],
-  ask: { words: 'w', before: 'b', after: 'a', name: 'n' }, agree: { version: 'v1', company: 'Maker', text: 'We send your photo to Maker.' },
+  looks: [{ id: 'fight', name: 'Fight night', line: 'Twelve rounds', tall: true, face: true, prompt: { pets: 'PET FIGHT', people: 'PEOPLE FIGHT' } }],
+  ask: { words: 'w', before: 'b', after: 'a' }, agree: { version: 'v1', company: 'Maker', text: 'We send your photo to Maker.' },
 });
 const FIGHT = { look: 'fight', agreed: 'v1' };
 
-test('a pet and a person get their own scene, always tall, with the words set by us', async () => {
-  const plainArt = async ({ width, height }) => ({ bytes: await sharp({ create: { width, height, channels: 3, background: '#808080' } }).png().toBuffer() });
+test('a pet and a person get their own scene, always tall', async () => {
   for (const [seen, prompt] of [['animal', 'PET FIGHT'], ['person', 'PEOPLE FIGHT']]) {
-    const s = studio({ menu: STAGE, says: { before: { [seen]: true } }, paint: plainArt }); const ann = person();
-    const { id, width, height } = await s.go(ann, { ...FIGHT, name: ' Miso ' }, await jpeg(2000, 1500));
+    const s = studio({ menu: STAGE, says: { before: { [seen]: true } } });
+    const { width, height } = await s.go(person(), FIGHT, await jpeg(2000, 1500));
     assert.deepEqual([width, height], SIZE.tall);
-    assert.equal(s.painted[0].prompt, `${prompt}\n\nPATCH MISO\n\nALWAYS`);
-    const bytes = await s.looks.picture(ann, id);
-    const { channels } = await sharp(bytes).extract({ left: 120, top: 1280, width: 960, height: 160 }).stats();
-    assert.ok(channels[0].max > 240, 'the name is on it');
-    assert.equal((await s.doc(id)).called, undefined, 'and not kept beside it');
+    assert.equal(s.painted[0].prompt, `${prompt}\n\nALWAYS`);
   }
-  const s = studio({ menu: STAGE, says: { before: { animal: true } }, paint: plainArt });
-  await s.go(person(), FIGHT);
-  assert.equal(s.painted[0].prompt, 'PET FIGHT\n\nPLAIN PATCH\n\nALWAYS');
-  assert.ok(!s.asked.some(([kind]) => kind === 'name'), 'no name, no question about it');
+});
+
+test('nothing is lettered: a name from an older app goes nowhere, and a picture with writing in it is thrown away', async () => {
+  const s = studio({ menu: STAGE, says: { before: { animal: true } } }); const ann = person();
+  const { id } = await s.go(ann, { ...FIGHT, name: 'Biscuit' });
+  assert.ok(!JSON.stringify([s.painted.map((p) => p.prompt), s.asked, await s.doc(id)]).includes('Biscuit'));
+  const wrote = studio({ menu: STAGE, says: { before: { animal: true }, after: { letters: true } } }); const bob = person();
+  await assert.rejects(wrote.go(bob, FIGHT), refused(422));
+  assert.equal(await wrote.used(bob), 0, 'and costs no try');
 });
 
 test('a scene with nobody to put in it is a friendly no, before it is painted', async () => {
   const s = studio({ menu: STAGE }); const ann = person();
   await assert.rejects(s.go(ann, FIGHT), refused(422));
   assert.deepEqual([await s.used(ann), s.painted.length], [0, 0]);
-});
-
-test('names: checked before the photo is asked for, and only letters we can draw', async () => {
-  const s = studio({ menu: STAGE, says: { name: { insulting: true } } });
-  await assert.rejects(s.looks.ask(person(), { ...FIGHT, name: 'Rudeword' }), refused(422));
-  const fine = studio({ menu: STAGE });
-  for (const name of ['N u d e', 'a name that is far too long', '{name}', '<b>', '木', 'Bob\nVance', '🐶']) await assert.rejects(fine.looks.ask(person(), { ...FIGHT, name }), refused(422), name);
-  for (const name of ['Miso', 'Zoë', 'Mr. Whiskers', "D'Artagnan", 'Ben & Jo', 'Straße', 'R2']) assert.ok((await fine.looks.ask(person(), { ...FIGHT, name })).id, name);
-  for (const name of [undefined, null, '', '  ', 7]) assert.ok((await fine.looks.ask(person(), { ...FIGHT, name })).id);
-});
-
-test('a menu with a mistake in its words or boxes is turned away', () => {
-  const change = (line) => () => checkMenu({ ...STAGE, looks: [{ ...STAGE.looks[0], lines: [{ ...STAGE.looks[0].lines[1], ...line }] }] });
-  assert.doesNotThrow(change({}));
-  for (const line of [{ font: 'comic' }, { ink: 'red' }, { ink: '"/><script>' }, { box: [0.5, 0, 0.6, 0.1] }, { box: [0, 0, 0, 1] }, { box: 'all' }, { lean: 9 }, { edge: 'url(#x)' }]) assert.throws(change(line), undefined, JSON.stringify(line));
 });

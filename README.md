@@ -88,16 +88,16 @@ Someone's own photo, made into art by an AI, then hung and printed like any othe
 
 - **Server:** `looks.js` runs it, `look-check.js` says no, `look-maker.js` is the only file that knows the AI company, `look-menu.js` reads the menu, `device.js` ties free tries to one iPhone. They run as a function of their own, `looks`, because only that one may use the AI key.
 - **The menu** (looks, prompts, the text people agree to, blocked words, the cards on the home screen) is not in this repo. `tools/looks.js` checks it and puts it live.
-- **A look is a new scene, not a filter.** Each has a prompt for pets and one for people; the check of the photo says which. `look-letters.js` sets the title, the name and the joke on the finished picture from outlines in `letters/` (open fonts, `LICENSE.txt` there), so they are always spelled right. Only a name on a space suit is lettered by the AI, and a check compares it.
+- **A look is a new scene, not a filter.** Each has a prompt for pets and one for people; the check of the photo says which. Nothing is ever written on a picture: no title, no name, no signs. The scene fills it edge to edge, and one with letters in it is thrown away and costs no try.
 - **App:** `LookStudio.swift` talks to the server, `LookView.swift` has the screens and the cards.
-- **What the phone sends:** `POST /v1/looks` with `agreed` (the version of the text they said yes to), `look` (an ID from the menu) and, if the look says `asksName: true`, an optional `name`. Or `words` in place of `look` and `name`. A name has up to 14 letters, digits, spaces and `. ' - &`. Leave it out or empty for no name: the poster then has a title of its own. A longer or rude one, or one with letters we can't draw, gets a 422 with a friendly line and costs no try. The type shrinks to fit. There is no field for a line of their own: the jokes are ours.
-- **IDs of the looks:** `royal`, `monster`, `astronaut`, `wanted`, `anime`, `fight`. A sample in the app is `sample-look-<id>.jpg`. The pictures always come back tall, 3 by 4.
+- **What the phone sends:** `POST /v1/looks` with `agreed` (the version of the text they said yes to) and `look` (an ID from the menu), or `words` in place of `look`. A `name` from an older build is ignored and not kept.
+- **IDs of the looks:** `royal`, `monster`, `astronaut`, `outlaw`, `anime`, `fight`. A sample in the app is `sample-look-<id>.jpg`. The pictures always come back tall, 3 by 4.
 - **What prints is what they saw.** The picture is made once. An order enlarges that same picture and compares the two before it is kept; nothing is made anew.
 - **The photo** is never stored. The finished picture goes after a day, a reported one after a week.
 
 In the app nothing of it shows until the menu says it is on. Debug builds are the exception: they show the cards and the looks with samples, and say that the AI isn't connected when one is picked (`v2/Arthouse/Samples/`), which are left out of release builds. Until it is on, "Your pic" goes straight to the sizes.
 
-**The samples** are remakes an AI made from two photos on Pexels: a [corgi](https://www.pexels.com/photo/portrait-of-corgi-14730837/) by Alina Skazka and a [cat](https://www.pexels.com/photo/cat-looking-right-into-camera-lens-16565464/) by Betül Şengel. The [Pexels license](https://www.pexels.com/license/) allows use in an app and changing them, with no credit needed (read 2026-12-30). Both are cropped, with more of the plain wall added on top. No pictures of people in here without their written yes.
+**The samples** are remakes an AI made from two photos on Pexels: a [corgi](https://www.pexels.com/photo/portrait-of-corgi-14730837/) by Alina Skazka and a [cat](https://www.pexels.com/photo/cat-looking-right-into-camera-lens-16565464/) by Betül Şengel. The [Pexels license](https://www.pexels.com/license/) allows use in an app and changing them, with no credit needed (read 2026-12-30). Both are cropped, with more of the plain wall added on top. The couple on the anime card doesn't exist: an AI made that photo too, on 2026-12-30. No pictures of real people in here without their written yes.
 
 To switch it on: set the secrets `OPENAI_KEY` and `DEVICE_KEY`, take the `//` off the last line of `functions/index.js`, put a menu live, deploy.
 
@@ -151,7 +151,7 @@ cd functions && npm ci && cd ../rules-test && npm ci && cd ..
 firebase emulators:exec --project demo-arthouse --only firestore,storage "npm --prefix functions test && node --test rules-test/rules.test.js"
 ```
 
-Stripe, the printer and the file store are stand-ins; the database is the real emulator. 88 server tests and 12 rules tests pass (2026-12-30). firebase-tools 16 needs Java 25; version 15 runs on 21.
+Stripe, the printer and the file store are stand-ins; the database is the real emulator. 87 server tests and 12 rules tests pass (2026-12-30). firebase-tools 16 needs Java 25; version 15 runs on 21.
 
 ## Logs
 
