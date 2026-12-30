@@ -27,7 +27,7 @@ Build it for an iPhone, not the simulator: the wall needs a real camera, and the
 
 **Version numbers.** `CFBundleShortVersionString` in `v2/project.yml` goes up only for a build worth putting on a phone. `master` should build at every commit.
 
-**Not compiled yet.** It was written without a Mac; the first build will show what needs fixing. Log what you fix in the commit.
+**Debug builds are their own app**, "Arthouse 2" (`com.thescarpagroup.ArtHouse.debug`), so they sit beside the App Store app instead of replacing it. They leave out App Attest, so any team development profile signs them.
 
 ### Where things are
 
