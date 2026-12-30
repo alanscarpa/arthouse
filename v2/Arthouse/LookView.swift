@@ -99,9 +99,9 @@ extension LookCards.Face {
         }
         return [
             one("dog", "royal", "Royal portrait", "Always knew it."),
-            one("cat", "monster", "Monster movie", "Out of treats."),
+            one("cat", "monster", "Monster movie", "Big cat energy."),
             one("dog", "fight", "Fight night", "Round one."),
-            one("cat", "anime", "Anime hero", "Bath time is over."),
+            one("couple", "anime", "Anime hero", "Main characters."),
         ].compactMap { $0 }
     }
 }
@@ -316,10 +316,6 @@ struct LookFlow: View {
     @State private var ready: Ready?
     @State private var asking: LookChoice?
     @State private var words = ""
-    /// The look that waits for a name, and what was typed. The name stays for the next look.
-    @State private var naming: LookMenu.Look?
-    @State private var called = ""
-    @State private var named: LookChoice?
     @State private var noTries = false
     @State private var isBusy = false
     @State private var notYet = false
@@ -335,7 +331,6 @@ struct LookFlow: View {
     }
 
     static let mostWords = 160 // MOST_WORDS in functions/look-menu.js
-    static let mostName = 14 // MOST_NAME in functions/look-letters.js
 
     private var photo: Picture { start.photo }
     private var job: LookStudio.Job? { studio.job.flatMap { $0.photo.id == photo.id ? $0 : nil } }
@@ -355,17 +350,6 @@ struct LookFlow: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $ready) { ready in BuyView(hanging: ready.hanging, close: { dismiss() }, look: ready.look) }
-        }
-        .sheet(item: $naming, onDismiss: {
-            guard let choice = named else { return }
-            named = nil
-            choose(choice)
-        }) { look in
-            NameSheet(look: look, name: $called) {
-                let name = called.trimmingCharacters(in: .whitespacesAndNewlines)
-                named = .ready(look, called: name.isEmpty ? nil : name)
-                naming = nil
-            }
         }
         .sheet(item: $asking) { choice in
             if let agree = studio.menu?.agree {
@@ -388,7 +372,7 @@ struct LookFlow: View {
             guard !hasBegun else { return }
             hasBegun = true
             if let made = start.made { return hang(made) }
-            if job == nil, let look = studio.offer?.looks.first(where: { $0.id == start.look }) { pick(look) }
+            if studio.isOn, job == nil, let look = studio.menu?.looks.first(where: { $0.id == start.look }) { choose(.ready(look)) }
         }
         .onDisappear { studio.isWatched = false }
         .onChange(of: doneID, initial: true) { _, id in
@@ -398,23 +382,9 @@ struct LookFlow: View {
         }
     }
 
-    /// Nothing can be made right now, and why. Said before anyone types a name.
-    private func isStopped() -> Bool {
-        guard studio.isOn else { return false }
-        if studio.isMaking { isBusy = true } else if studio.left == 0 { noTries = true } else { return false }
-        return true
-    }
-
-    private func pick(_ look: LookMenu.Look) {
-        typing = false
-        if isStopped() { return }
-        if look.asksName == true { naming = look } else { choose(.ready(look)) }
-    }
-
     private func choose(_ choice: LookChoice) {
         typing = false
-        if isStopped() { return }
-        if !studio.isOn { notYet = true } else if studio.hasAgreed { studio.start(photo, choice) } else { asking = choice }
+        if !studio.isOn { notYet = true } else if studio.isMaking { isBusy = true } else if studio.left == 0 { noTries = true } else if studio.hasAgreed { studio.start(photo, choice) } else { asking = choice }
     }
 
     private func hangAsIs() {
@@ -469,7 +439,7 @@ struct LookFlow: View {
         .padding(.bottom, 12)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 2), spacing: 18) {
             ForEach(studio.offer?.looks ?? []) { look in
-                Button { pick(look) } label: {
+                Button { choose(.ready(look)) } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         LookPoster(look: look)
                         Text(look.name).font(.gabarito(17, .extraBold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -528,52 +498,6 @@ private struct LookPoster: View {
                         .foregroundStyle(Look.onPanel).padding(12)
                 }
         }
-    }
-}
-
-/// Whose name goes on the poster. It can stay empty: the poster then has a title of its own.
-private struct NameSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let look: LookMenu.Look
-    @Binding var name: String
-    let done: @MainActor () -> Void
-    @FocusState private var typing: Bool
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 16) {
-                    LookPoster(look: look).frame(width: 130).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Whose name goes on it?").headline(28)
-                        Text("Up to \(LookFlow.mostName) letters. Or leave it empty.").font(.gabarito(17)).foregroundStyle(Look.quiet)
-                    }
-                }
-                TextField("", text: $name, prompt: Text("Biscuit").foregroundStyle(Look.quiet))
-                    .font(.gabarito(22, .bold))
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.words)
-                    .submitLabel(.done)
-                    .focused($typing)
-                    .onChange(of: name) { _, now in if now.count > LookFlow.mostName { name = String(now.prefix(LookFlow.mostName)) } }
-                    .padding(.horizontal, 15)
-                    .frame(minHeight: 56)
-                    .background(Look.field, in: .rect(cornerRadius: Look.small))
-                    .accessibilityLabel("Name on the poster")
-                HStack(spacing: 8) {
-                    Button("Back") { dismiss() }.buttonStyle(BigButton(kind: .page))
-                    Button("Make it") { done() }.buttonStyle(BigButton())
-                }
-            }
-            .padding(Look.side)
-            .padding(.top, 12)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollDismissesKeyboard(.interactively)
-        .background(Look.page)
-        .foregroundStyle(Look.ink)
-        .presentationDetents([.medium, .large])
-        .presentationCornerRadius(26)
     }
 }
 
@@ -655,13 +579,13 @@ private struct WaitView: View {
         "royal": ["Finding a crown that fits", "Ironing the cape", "Practicing the wave"],
         "monster": ["Warning the city", "Hiding the snacks", "Stopping the trains"],
         "astronaut": ["Checking the zipper", "Counting down from ten", "Packing snacks for orbit"],
-        "wanted": ["Dusting off the hat", "Asking the witnesses", "Hiding the socks"],
+        "outlaw": ["Dusting off the hat", "Saddling up", "Waiting for high noon"],
         "anime": ["Lighting the sunset", "Adding wind to the hair", "Cueing the theme song"],
         "fight": ["Lacing the gloves", "Plugging in the enemy", "Ringing the bell"],
     ]
 
     private var busy: [String] {
-        if case .ready(let look, _) = choice, let lines = Self.lines[look.id] { return lines }
+        if case .ready(let look) = choice, let lines = Self.lines[look.id] { return lines }
         return ["Reading your mind", "Squinting at it", "Adding one more thing"]
     }
 
