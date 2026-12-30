@@ -264,9 +264,8 @@ struct ArtEngine {
 
     /// Highest first. Ties stay in the order they came in.
     static func sorted(_ art: [ArtPiece], by value: (ArtPiece) -> Double) -> [ArtPiece] {
-        art.enumerated().map { (at: $0.offset, piece: $0.element, value: value($0.element)) }
-            .sorted { $0.value == $1.value ? $0.at < $1.at : $0.value > $1.value }
-            .map(\.piece)
+        let valued: [(at: Int, piece: ArtPiece, value: Double)] = art.enumerated().map { (at: $0.offset, piece: $0.element, value: value($0.element)) }
+        return valued.sorted { $0.value == $1.value ? $0.at < $1.at : $0.value > $1.value }.map(\.piece)
     }
 }
 
