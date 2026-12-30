@@ -95,7 +95,9 @@ Someone's own photo, made into art by an AI, then hung and printed like any othe
 - **What prints is what they saw.** The picture is made once. An order enlarges that same picture and compares the two before it is kept; nothing is made anew.
 - **The photo** is never stored. The finished picture goes after a day, a reported one after a week.
 
-In the app nothing of it shows until the menu says it is on. Debug builds are the exception: they show the cards and the six looks with drawn stand-ins, and say that the AI isn't connected when one is picked (`v2/Arthouse/Samples/`, from Unsplash photos by Anita Peeples, Mikhail Vasilyev and Levi Guzman), which are left out of release builds. Until it is on, "Your pic" goes straight to the sizes.
+In the app nothing of it shows until the menu says it is on. Debug builds are the exception: they show the cards and the looks with samples, and say that the AI isn't connected when one is picked (`v2/Arthouse/Samples/`), which are left out of release builds. Until it is on, "Your pic" goes straight to the sizes.
+
+**The samples** are remakes an AI made from two photos on Pexels: a [corgi](https://www.pexels.com/photo/portrait-of-corgi-14730837/) by Alina Skazka and a [cat](https://www.pexels.com/photo/cat-looking-right-into-camera-lens-16565464/) by Betül Şengel. The [Pexels license](https://www.pexels.com/license/) allows use in an app and changing them, with no credit needed (read 2026-12-30). Both are cropped, with more of the plain wall added on top. No pictures of people in here without their written yes.
 
 To switch it on: set the secrets `OPENAI_KEY` and `DEVICE_KEY`, take the `//` off the last line of `functions/index.js`, put a menu live, deploy.
 

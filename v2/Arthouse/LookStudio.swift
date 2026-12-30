@@ -7,7 +7,6 @@ struct LookFocus: Decodable, Equatable {
     var x: Double
     var y: Double
     var wide: Double
-    static let usual = LookFocus(x: 0.5, y: 0.45, wide: 0.9)
 }
 
 /// What the server offers for photo looks (functions/looks.js). Names, samples and the text people
@@ -29,9 +28,8 @@ struct LookMenu: Decodable {
         let button: String
         let before: URL
         let after: URL
-        /// What matters in each picture. Without them: most of the picture, around the middle.
+        /// What matters in the photo. Without it the whole photo shows, smaller.
         var beforeFocus: LookFocus?
-        var afterFocus: LookFocus?
         var id: String { after.absoluteString }
     }
 
@@ -54,7 +52,7 @@ struct LookMenu: Decodable {
 }
 
 extension LookMenu {
-    /// A drawn sample for a look without a picture of its own. Only debug builds bring those.
+    /// A sample for a look whose picture isn't on the server yet. Only debug builds bring those.
     static func sample(_ id: String) -> URL? { Bundle.main.url(forResource: "sample-look-\(id)", withExtension: "jpg") }
 }
 
@@ -159,7 +157,7 @@ final class LookStudio: ObservableObject {
 
     var isOn: Bool { menu?.on == true && menu?.agree != nil }
 
-    /// What there is to pick from. Debug builds show the looks before the AI is connected, with drawn
+    /// What there is to pick from. Debug builds show the looks before the AI is connected, with
     /// samples; picking one then says so. Release builds show nothing until the server says it is on.
     /// Why the last look at the menu brought nothing. Shown in debug builds only.
     private(set) var whyOff = "The server hasn’t switched them on."

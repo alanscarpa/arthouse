@@ -5,7 +5,7 @@ import SwiftUI
 
 // MARK: - The cards on top of the shop
 
-/// A dog, half photo and half king. Swipes on to a cat and to friends. Which ones comes from the server.
+/// A dog, and next to it the dog as a king. Swipes on to the next one. Which ones comes from the server.
 /// After their first picture, the first card is their own.
 struct LookCards: View {
     @EnvironmentObject private var studio: LookStudio
@@ -22,8 +22,8 @@ struct LookCards: View {
         let headline: String
         let line: String
         let button: String
-        var beforeFocus = LookFocus.usual
-        var afterFocus = LookFocus.usual
+        /// What has to show of the photo. Without it: all of it.
+        var beforeFocus: LookFocus?
         var kept: LookStudio.Kept?
         var look = ""
     }
@@ -44,12 +44,12 @@ struct LookCards: View {
         }
         for card in menu.cards where card.look != mine?.look {
             let name = menu.looks.first { $0.id == card.look }?.name ?? ""
-            out.append(Face(id: card.id, before: card.before, after: card.after, name: name, headline: card.headline, line: free > 0 ? "Your photo as art, \(free) free" : "Your photo as art", button: card.button, beforeFocus: card.beforeFocus ?? .usual, afterFocus: card.afterFocus ?? .usual, look: card.look))
+            out.append(Face(id: card.id, before: card.before, after: card.after, name: name, headline: card.headline, line: free > 0 ? "Your photo as art, \(free) free" : "Your photo as art", button: card.button, beforeFocus: card.beforeFocus, look: card.look))
         }
         #if DEBUG
-        if menu.cards.isEmpty { out += Face.samples.filter { $0.look != mine?.look } } // drawn ones, until the server has real ones
+        if menu.cards.isEmpty { out += Face.samples.filter { $0.look != mine?.look } } // until the server has its own
         #endif
-        return Array(out.prefix(3))
+        return Array(out.prefix(4))
     }
 
     var body: some View {
@@ -59,9 +59,9 @@ struct LookCards: View {
                 Text("Turn your pic into art").headline(26).padding(.horizontal, Look.side).accessibilityAddTraits(.isHeader)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
-                        ForEach(faces) { face in
+                        ForEach(Array(faces.enumerated()), id: \.element.id) { n, face in
                             Button { if let kept = face.kept { openKept(kept) } else { pick(face.look) } } label: {
-                                LookCard(face: face, isShowing: (at ?? faces.first?.id) == face.id)
+                                LookCard(face: face, back: Look.cards[n % Look.cards.count], isShowing: (at ?? faces.first?.id) == face.id)
                             }
                             .buttonStyle(.plain)
                             .padding(.horizontal, Look.side)
@@ -90,28 +90,29 @@ struct LookCards: View {
 
 #if DEBUG
 extension LookCards.Face {
-    /// Drawn stand-ins, so the cards can be seen before the AI is on. Left out of release builds
-    /// (project.yml), and to be replaced by pictures the feature really made.
+    /// Real ones, made by the AI from two pet photos, so the cards can be seen before the server is on.
+    /// Left out of release builds (project.yml).
     static var samples: [LookCards.Face] {
-        func one(_ file: String, _ look: String, _ name: String, _ headline: String, _ before: LookFocus, _ after: LookFocus) -> LookCards.Face? {
-            guard let photo = Bundle.main.url(forResource: "sample-\(file)-a", withExtension: "jpg"),
-                  let art = Bundle.main.url(forResource: "sample-\(file)-b", withExtension: "jpg") else { return nil }
-            return LookCards.Face(id: file, before: photo, after: art, name: name, headline: headline, line: "Your photo as art, 3 free", button: "Use my pic", beforeFocus: before, afterFocus: after, look: look)
+        func one(_ photo: String, _ look: String, _ name: String, _ headline: String) -> LookCards.Face? {
+            guard let before = Bundle.main.url(forResource: "sample-\(photo)-a", withExtension: "jpg"), let after = LookMenu.sample(look) else { return nil }
+            return LookCards.Face(id: look, before: before, after: after, name: name, headline: headline, line: "Your photo as art, 3 free", button: "Use my pic", beforeFocus: LookFocus(x: 0.42, y: 0.7, wide: 0.78), look: look)
         }
         return [
-            one("dog", "royal", "Royal", "Always knew it.", LookFocus(x: 0.589, y: 0.5, wide: 0.48), LookFocus(x: 0.578, y: 0.5, wide: 0.48)),
-            one("cat", "loud-pop", "Loud", "Still judging you.", LookFocus(x: 0.432, y: 0.52, wide: 0.66), LookFocus(x: 0.405, y: 0.53, wide: 0.67)),
-            one("pals", "anime", "Anime", "Main characters.", LookFocus(x: 0.432, y: 0.6, wide: 0.745), LookFocus(x: 0.51, y: 0.6, wide: 0.91)),
+            one("dog", "royal", "Royal portrait", "Always knew it."),
+            one("cat", "monster", "Monster movie", "Out of treats."),
+            one("dog", "fight", "Fight night", "Round one."),
+            one("cat", "anime", "Anime hero", "Bath time is over."),
         ].compactMap { $0 }
     }
 }
 #endif
 
-/// Two whole pictures with a slash between them: the photo left, the art right, each centered in its
-/// own half. The slash slides in once and then stays: dragging changes the card, so it can't move the
-/// line too.
+/// The photo, a slash, and the whole poster it became. The slash slides in once and then stays:
+/// dragging changes the card, so it can't move the line too.
 private struct LookCard: View {
     let face: LookCards.Face
+    /// Behind the poster.
+    let back: Color
     let isShowing: Bool
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var isIn = false
@@ -119,15 +120,26 @@ private struct LookCard: View {
     @State private var after: UIImage?
 
     var body: some View {
-        let at = isIn || still ? 0.5 : 0.6
+        let at = isIn || still ? Slash.rest : Slash.rest + 0.12
         VStack(spacing: 0) {
-            Look.field
-                .aspectRatio(1 / 0.65, contentMode: .fit)
+            back
+                .aspectRatio(1 / 0.7, contentMode: .fit)
                 .overlay {
-                    ZStack {
-                        if let after { Half(image: after, focus: face.afterFocus, isLeft: false) }
-                        if let before { Half(image: before, focus: face.beforeFocus, isLeft: true).clipShape(Slash(at: at)) }
-                        SlashLine(at: at).stroke(.white, lineWidth: 6)
+                    GeometryReader { space in
+                        let line = Slash.right(in: space.size)
+                        ZStack(alignment: .topLeading) {
+                            if let after {
+                                Image(uiImage: after).resizable().scaledToFit()
+                                    .shadow(color: .black.opacity(0.4), radius: 5, y: 4)
+                                    .frame(width: max(space.size.width - line - 20, 0), height: max(space.size.height - 22, 0))
+                                    .offset(x: line + 9, y: 11)
+                            }
+                            Group {
+                                if let before { PhotoSide(image: before, focus: face.beforeFocus) } else { Look.field }
+                            }
+                            .clipShape(Slash(at: at))
+                            SlashLine(at: at).stroke(.white, lineWidth: 6)
+                        }
                     }
                 }
                 .clipped()
@@ -179,38 +191,43 @@ private struct LookCard: View {
     }
 }
 
-/// One picture in one half of a card. What matters in it (`focus`) fits the half and sits in its
-/// middle, and the picture always reaches the edges.
-private struct Half: View {
+/// The photo, left of the slash. What matters in it (`focus`) fits and sits in the middle, and the photo
+/// reaches the edges. Without a focus all of it shows, on a blurred copy of itself.
+private struct PhotoSide: View {
     let image: UIImage
-    let focus: LookFocus
-    let isLeft: Bool
+    let focus: LookFocus?
 
     var body: some View {
         GeometryReader { space in
-            let place = self.place(in: space.size)
-            Image(uiImage: image).resizable()
-                .frame(width: place.width, height: place.height)
-                .offset(x: place.minX, y: place.minY)
+            if let focus {
+                let place = self.place(focus, in: space.size)
+                Image(uiImage: image).resizable()
+                    .frame(width: place.width, height: place.height)
+                    .offset(x: place.minX, y: place.minY)
+            } else {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: Slash.right(in: space.size), height: space.size.height)
+                    .clipped()
+                    .blur(radius: 18, opaque: true)
+                Image(uiImage: image).resizable().scaledToFit()
+                    .frame(width: max(Slash.left(in: space.size) - 14, 0), height: max(space.size.height - 22, 0))
+                    .offset(x: 9, y: 11)
+            }
         }
         .clipped()
     }
 
-    private func place(in card: CGSize) -> CGRect {
+    private func place(_ focus: LookFocus, in card: CGSize) -> CGRect {
         let own = image.size
         guard own.width > 0, own.height > 0, card.width > 0 else { return .zero }
-        let half = card.width / 2
-        let lean = card.height * Slash.lean
-        // From the card's edge to the far end of the slash.
-        let left: CGFloat = isLeft ? 0 : half - lean
-        let right: CGFloat = isLeft ? half + lean : card.width
-        let middle: CGFloat = isLeft ? half / 2 : card.width - half / 2
-        let fit = half * 0.97 / (CGFloat(focus.wide) * own.width)
-        let cover = max((right - left) / own.width, card.height / own.height)
+        let middle = card.width * CGFloat(Slash.rest)
+        let right = Slash.right(in: card)
+        let fit = middle * 0.97 / (CGFloat(focus.wide) * own.width)
+        let cover = max(right / own.width, card.height / own.height)
         let scale = max(fit, cover)
         let width = own.width * scale
         let height = own.height * scale
-        let x = min(max(middle - CGFloat(focus.x) * width, right - width), left)
+        let x = min(max(middle / 2 - CGFloat(focus.x) * width, right - width), 0)
         let y = min(max(card.height / 2 - CGFloat(focus.y) * height, card.height - height), 0)
         return CGRect(x: x, y: y, width: width, height: height)
     }
@@ -225,7 +242,12 @@ private struct Slash: Shape {
     }
 
     /// How far the line leans to each side, as a share of the height.
-    static let lean: CGFloat = 0.115
+    static let lean: CGFloat = 0.09
+    /// Where the line ends up. Left of the middle, so the poster gets the bigger part.
+    static let rest = 0.425
+    /// How far right the line gets, at the top, and how far left, at the bottom.
+    static func right(in card: CGSize) -> CGFloat { card.width * CGFloat(rest) + card.height * lean }
+    static func left(in card: CGSize) -> CGFloat { card.width * CGFloat(rest) - card.height * lean }
 
     func path(in rect: CGRect) -> Path {
         let x = rect.width * CGFloat(at), lean = rect.height * Slash.lean
@@ -294,12 +316,13 @@ struct LookFlow: View {
     @State private var ready: Ready?
     @State private var asking: LookChoice?
     @State private var words = ""
+    /// The look that waits for a name, and what was typed. The name stays for the next look.
+    @State private var naming: LookMenu.Look?
+    @State private var called = ""
+    @State private var named: LookChoice?
     @State private var noTries = false
     @State private var isBusy = false
     @State private var notYet = false
-    /// The look that waits for a name.
-    @State private var naming: LookMenu.Look?
-    @State private var called = ""
     @State private var hasBegun = false
     @FocusState private var typing: Bool
 
@@ -333,6 +356,17 @@ struct LookFlow: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $ready) { ready in BuyView(hanging: ready.hanging, close: { dismiss() }, look: ready.look) }
         }
+        .sheet(item: $naming, onDismiss: {
+            guard let choice = named else { return }
+            named = nil
+            choose(choice)
+        }) { look in
+            NameSheet(look: look, name: $called) {
+                let name = called.trimmingCharacters(in: .whitespacesAndNewlines)
+                named = .ready(look, called: name.isEmpty ? nil : name)
+                naming = nil
+            }
+        }
         .sheet(item: $asking) { choice in
             if let agree = studio.menu?.agree {
                 AgreeSheet(agree: agree) {
@@ -346,21 +380,15 @@ struct LookFlow: View {
         .alert("The AI isn’t connected yet.", isPresented: $notYet) {
             Button("Hang it as is") { hangAsIs() }
             Button("Back", role: .cancel) {}
-        } message: { Text("The looks here are drawn samples. Your photo can hang on the wall just as it is.\n\n\(studio.whyOff)") }
+        } message: { Text("The posters here are samples the AI made. Yours can hang on the wall just as it is.\n\n\(studio.whyOff)") }
         .alert("One at a time. Still on the last one.", isPresented: $isBusy) {}
-        .alert("Whose name goes on it?", isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }, presenting: naming) { look in
-            TextField("Miso", text: $called)
-            Button("Make it") { choose(.ready(look, called: name)) }
-            Button("No name") { choose(.ready(look)) }
-            Button("Back", role: .cancel) {}
-        } message: { _ in Text("Up to \(Self.mostName) letters.") }
         .onAppear {
             studio.isWatched = true
             if !studio.isOn { Task { await studio.load() } }
             guard !hasBegun else { return }
             hasBegun = true
             if let made = start.made { return hang(made) }
-            if studio.isOn, job == nil, let look = studio.menu?.looks.first(where: { $0.id == start.look }) { pick(look) }
+            if job == nil, let look = studio.offer?.looks.first(where: { $0.id == start.look }) { pick(look) }
         }
         .onDisappear { studio.isWatched = false }
         .onChange(of: doneID, initial: true) { _, id in
@@ -370,21 +398,23 @@ struct LookFlow: View {
         }
     }
 
-    /// What they typed, if it is a name. Too long is cut: the server would say no.
-    private var name: String? {
-        let text = String(called.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.mostName)).trimmingCharacters(in: .whitespaces)
-        return text.isEmpty ? nil : text
+    /// Nothing can be made right now, and why. Said before anyone types a name.
+    private func isStopped() -> Bool {
+        guard studio.isOn else { return false }
+        if studio.isMaking { isBusy = true } else if studio.left == 0 { noTries = true } else { return false }
+        return true
     }
 
-    /// Some looks have room for a name. Everything that would stop it comes first, so nobody types one for nothing.
     private func pick(_ look: LookMenu.Look) {
         typing = false
-        if look.asksName == true, studio.isOn, !studio.isMaking, studio.left != 0 { naming = look } else { choose(.ready(look)) }
+        if isStopped() { return }
+        if look.asksName == true { naming = look } else { choose(.ready(look)) }
     }
 
     private func choose(_ choice: LookChoice) {
         typing = false
-        if !studio.isOn { notYet = true } else if studio.isMaking { isBusy = true } else if studio.left == 0 { noTries = true } else if studio.hasAgreed { studio.start(photo, choice) } else { asking = choice }
+        if isStopped() { return }
+        if !studio.isOn { notYet = true } else if studio.hasAgreed { studio.start(photo, choice) } else { asking = choice }
     }
 
     private func hangAsIs() {
@@ -437,13 +467,11 @@ struct LookFlow: View {
         }
         .padding(.top, 26)
         .padding(.bottom, 12)
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 3), spacing: 14) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 2), spacing: 18) {
             ForEach(studio.offer?.looks ?? []) { look in
                 Button { pick(look) } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Look.field.aspectRatio(0.75, contentMode: .fit)
-                            .overlay { AsyncImage(url: look.picture ?? LookMenu.sample(look.id)) { $0.resizable().scaledToFill() } placeholder: { Color.clear } }
-                            .clipped()
+                        LookPoster(look: look)
                         Text(look.name).font(.gabarito(17, .extraBold)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .contentShape(.rect)
@@ -482,6 +510,70 @@ struct LookFlow: View {
     private func say() {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty { typing = true } else { choose(.words(text)) }
+    }
+}
+
+/// The sample of a look, whole. Without one: a plain tile with its name.
+private struct LookPoster: View {
+    let look: LookMenu.Look
+
+    var body: some View {
+        if let url = look.picture ?? LookMenu.sample(look.id) {
+            Look.field.aspectRatio(0.75, contentMode: .fit)
+                .overlay { AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.clear } }
+        } else {
+            Look.panel.aspectRatio(0.75, contentMode: .fit)
+                .overlay {
+                    Text(look.name).font(.gabarito(34, .black)).minimumScaleFactor(0.5).multilineTextAlignment(.center)
+                        .foregroundStyle(Look.onPanel).padding(12)
+                }
+        }
+    }
+}
+
+/// Whose name goes on the poster. It can stay empty: the poster then has a title of its own.
+private struct NameSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let look: LookMenu.Look
+    @Binding var name: String
+    let done: @MainActor () -> Void
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 16) {
+                    LookPoster(look: look).frame(width: 130).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Whose name goes on it?").headline(28)
+                        Text("Up to \(LookFlow.mostName) letters. Or leave it empty.").font(.gabarito(17)).foregroundStyle(Look.quiet)
+                    }
+                }
+                TextField("", text: $name, prompt: Text("Biscuit").foregroundStyle(Look.quiet))
+                    .font(.gabarito(22, .bold))
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.words)
+                    .submitLabel(.done)
+                    .focused($typing)
+                    .onChange(of: name) { _, now in if now.count > LookFlow.mostName { name = String(now.prefix(LookFlow.mostName)) } }
+                    .padding(.horizontal, 15)
+                    .frame(minHeight: 56)
+                    .background(Look.field, in: .rect(cornerRadius: Look.small))
+                    .accessibilityLabel("Name on the poster")
+                HStack(spacing: 8) {
+                    Button("Back") { dismiss() }.buttonStyle(BigButton(kind: .page))
+                    Button("Make it") { done() }.buttonStyle(BigButton())
+                }
+            }
+            .padding(Look.side)
+            .padding(.top, 12)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .background(Look.page)
+        .foregroundStyle(Look.ink)
+        .presentationDetents([.medium, .large])
+        .presentationCornerRadius(26)
     }
 }
 
@@ -561,10 +653,10 @@ private struct WaitView: View {
 
     private static let lines: [String: [String]] = [
         "royal": ["Finding a crown that fits", "Ironing the cape", "Practicing the wave"],
-        "anime": ["Making the eyes bigger", "Fluffing the clouds", "Cueing the theme song"],
         "monster": ["Warning the city", "Hiding the snacks", "Stopping the trains"],
         "astronaut": ["Checking the zipper", "Counting down from ten", "Packing snacks for orbit"],
         "wanted": ["Dusting off the hat", "Asking the witnesses", "Hiding the socks"],
+        "anime": ["Lighting the sunset", "Adding wind to the hair", "Cueing the theme song"],
         "fight": ["Lacing the gloves", "Plugging in the enemy", "Ringing the bell"],
     ]
 
