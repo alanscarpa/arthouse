@@ -5,7 +5,7 @@ import SwiftUI
 
 // MARK: - The cards on top of the shop
 
-/// A dog before, a dog after. Swipes on to a cat and to friends. Which ones comes from the server.
+/// A dog, half photo and half king. Swipes on to a cat and to friends. Which ones comes from the server.
 /// After their first picture, the first card is their own.
 struct LookCards: View {
     @EnvironmentObject private var studio: LookStudio
@@ -22,12 +22,20 @@ struct LookCards: View {
         let headline: String
         let line: String
         let button: String
+        /// Where the line crosses the middle of the picture, 0 to 1.
+        var split = 0.5
         var kept: LookStudio.Kept?
         var look = ""
     }
 
     private var faces: [Face] {
-        guard let menu = studio.menu, studio.isOn else { return [] }
+        guard let menu = studio.menu, studio.isOn else {
+            #if DEBUG
+            return Face.samples
+            #else
+            return []
+            #endif
+        }
         let mine = studio.kept.first
         let free = studio.left ?? menu.free ?? 0
         var out: [Face] = []
@@ -44,7 +52,8 @@ struct LookCards: View {
     var body: some View {
         let faces = faces
         if !faces.isEmpty {
-            VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 11) {
+                Text("Turn your pic into art").headline(26).padding(.horizontal, Look.side).accessibilityAddTraits(.isHeader)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(faces) { face in
@@ -67,6 +76,7 @@ struct LookCards: View {
                             Capsule().fill(on ? Look.ink : Look.field).frame(width: on ? 20 : 7, height: 7)
                         }
                     }
+                    .frame(maxWidth: .infinity)
                     .accessibilityHidden(true)
                 }
             }
@@ -75,43 +85,54 @@ struct LookCards: View {
     }
 }
 
-/// The photo turns into the art once, left to right, and then stays in the corner.
+#if DEBUG
+extension LookCards.Face {
+    /// Drawn stand-ins, so the cards can be seen before the AI is on. Left out of release builds
+    /// (project.yml), and to be replaced by pictures the feature really made.
+    static var samples: [LookCards.Face] {
+        func one(_ file: String, _ look: String, _ name: String, _ headline: String, _ split: Double) -> LookCards.Face? {
+            guard let before = Bundle.main.url(forResource: "sample-\(file)-a", withExtension: "jpg"),
+                  let after = Bundle.main.url(forResource: "sample-\(file)-b", withExtension: "jpg") else { return nil }
+            return LookCards.Face(id: file, before: before, after: after, name: name, headline: headline, line: "Your photo as art, 3 free", button: "Use my pic", split: split, look: look)
+        }
+        return [
+            one("dog", "royal", "Royal", "Always knew it.", 0.565),
+            one("cat", "loud", "Loud", "Still judging you.", 0.44),
+            one("pals", "anime", "Anime", "Main characters.", 0.5),
+        ].compactMap { $0 }
+    }
+}
+#endif
+
+/// The photo left of a slash, the art right of it. The slash slides in once and then stays: dragging
+/// changes the card, so it can't move the line too.
 private struct LookCard: View {
     let face: LookCards.Face
     let isShowing: Bool
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var share: CGFloat = 0
-    @State private var isOver = false
+    @State private var isIn = false
 
     var body: some View {
+        let split = isIn || still ? face.split : face.split + 0.28
         VStack(spacing: 0) {
             GeometryReader { space in
-                ZStack(alignment: .leading) {
+                ZStack {
                     sample(face.after, space.size)
-                    sample(face.before, space.size).mask(alignment: .trailing) { Rectangle().frame(width: space.size.width * (1 - share)) }
-                    Rectangle().fill(.white).frame(width: 4).offset(x: (space.size.width + 4) * share - 4) // out of sight at both ends
+                    sample(face.before, space.size).clipShape(Slash(at: split))
+                    SlashLine(at: split).stroke(.white, lineWidth: 6)
                 }
             }
             .frame(height: 208)
             .clipped()
-            .overlay(alignment: .topTrailing) {
-                Text(face.name).font(.gabarito(15, .extraBold)).padding(.horizontal, 11).padding(.vertical, 7)
-                    .background(.black.opacity(0.85), in: .rect(cornerRadius: 11)).foregroundStyle(.white).padding(10)
-            }
-            .overlay(alignment: .bottomLeading) {
-                if isOver {
-                    sample(face.before, CGSize(width: 74, height: 48)).clipShape(.rect(cornerRadius: 9))
-                        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.white, lineWidth: 3) }
-                        .padding(10).transition(.opacity)
-                }
-            }
+            .overlay(alignment: .topLeading) { tag("Your pic") }
+            .overlay(alignment: .topTrailing) { tag(face.name) }
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(face.headline).font(.gabarito(22, .black)).lineLimit(1).minimumScaleFactor(0.7)
                     Text(face.line).font(.gabarito(15)).foregroundStyle(Look.quietOnPanel).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Text(face.button).font(.gabarito(17, .extraBold)).padding(.horizontal, 15).frame(minHeight: 44)
+                Text(face.button).font(.gabarito(17, .extraBold)).lineLimit(1).padding(.horizontal, 15).frame(minHeight: 44)
                     .background(Look.button, in: .rect(cornerRadius: Look.small)).foregroundStyle(Look.onButton)
             }
             .padding(.leading, 16)
@@ -123,24 +144,64 @@ private struct LookCard: View {
         .clipShape(.rect(cornerRadius: 20))
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(face.headline) \(face.line). \(face.button)")
+        .accessibilityLabel("\(face.headline) \(face.line), \(face.name). \(face.button)")
         .task(id: isShowing) {
-            guard isShowing, !isOver else { return }
-            if !still {
-                try? await Task.sleep(for: .seconds(0.9))
-                if Task.isCancelled { return }
-                withAnimation(.easeInOut(duration: 1.1)) { share = 1 }
-                try? await Task.sleep(for: .seconds(1.1))
-            }
-            share = 1
-            withAnimation { isOver = true }
+            guard isShowing, !isIn else { return }
+            try? await Task.sleep(for: .seconds(0.35))
+            if Task.isCancelled { return }
+            withAnimation(.spring(duration: 0.6, bounce: 0.3)) { isIn = true }
         }
+    }
+
+    private func tag(_ words: String) -> some View {
+        Text(words).font(.gabarito(15, .extraBold)).padding(.horizontal, 11).padding(.vertical, 7)
+            .background(.black.opacity(0.85), in: .rect(cornerRadius: 11)).foregroundStyle(.white).padding(10)
     }
 
     private func sample(_ url: URL, _ size: CGSize) -> some View {
         AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Look.field }
             .frame(width: size.width, height: size.height)
             .clipped()
+    }
+}
+
+/// Everything left of a slanted line. `at` is where the line crosses the middle, 0 to 1.
+private struct Slash: Shape {
+    var at: Double
+    var animatableData: Double {
+        get { at }
+        set { at = newValue }
+    }
+
+    /// How far the line leans to each side, in points.
+    static let lean: CGFloat = 34
+
+    func path(in rect: CGRect) -> Path {
+        let x = rect.width * CGFloat(at)
+        var path = Path()
+        path.move(to: .zero)
+        path.addLine(to: CGPoint(x: x + Slash.lean, y: 0))
+        path.addLine(to: CGPoint(x: x - Slash.lean, y: rect.height))
+        path.addLine(to: CGPoint(x: 0, y: rect.height))
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct SlashLine: Shape {
+    var at: Double
+    var animatableData: Double {
+        get { at }
+        set { at = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let x = rect.width * CGFloat(at)
+        var path = Path()
+        // A little past both edges, so its ends don't show.
+        path.move(to: CGPoint(x: x + Slash.lean * 1.1, y: -rect.height * 0.05))
+        path.addLine(to: CGPoint(x: x - Slash.lean * 1.1, y: rect.height * 1.05))
+        return path
     }
 }
 
@@ -278,7 +339,11 @@ struct LookFlow: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 18)
-                if studio.isOn { looks }
+                if studio.isOn {
+                    looks
+                } else {
+                    Text("The looks aren’t switched on in this version yet. Your photo hangs and prints as it is.").font(.gabarito(17)).foregroundStyle(Look.quiet).padding(.top, 22)
+                }
             }
             .padding(Look.side)
         }

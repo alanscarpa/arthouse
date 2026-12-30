@@ -41,7 +41,7 @@ targets:
       path: Arthouse/Info.plist
       properties:
         CFBundleDisplayName: $(APP_NAME)
-        CFBundleShortVersionString: "2.0.2"
+        CFBundleShortVersionString: "2.0.3"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UIAppFonts: [Gabarito-Medium.ttf, Gabarito-Bold.ttf, Gabarito-ExtraBold.ttf, Gabarito-Black.ttf]
@@ -71,4 +71,5 @@ targets:
           APP_NAME: Arthouse 2
         # App Attest is for release builds; debug ones use App Check's debug provider (Backend.swift).
         Release:
+          EXCLUDED_SOURCE_FILE_NAMES: "sample-*.jpg" # drawn stand-ins for the cards on home
           CODE_SIGN_ENTITLEMENTS: Release.entitlements
