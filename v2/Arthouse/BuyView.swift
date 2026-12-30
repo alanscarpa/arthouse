@@ -143,7 +143,7 @@ struct BuyView: View {
         Button { withAnimation(.easeInOut(duration: 0.2)) { showsBefore.toggle() } } label: {
             VStack(spacing: 0) {
                 if let other = showsBefore ? hanging.subjects.first : look.before {
-                    Image(decorative: other.image(for: hanging.product.size), scale: 1).resizable().scaledToFill().frame(width: 66, height: 72).clipped()
+                    Image(decorative: other.image(for: hanging.product.size), scale: 1).resizable().scaledToFit().frame(width: 66, height: 78)
                 }
                 Text(showsBefore ? "After" : "Before").font(.gabarito(14, .extraBold)).frame(width: 66, height: 26)
             }

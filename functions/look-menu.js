@@ -25,6 +25,12 @@ export function checkMenu(raw) {
   const words = raw.words == null ? null : { prompt: text(raw.words.prompt, 'words: prompt', 4000), hint: text(raw.words.hint, 'words: hint', 80) };
   if (words && !words.prompt.includes(WORDS)) no(`words: prompt needs ${WORDS} in it`);
   const list = (value, name) => (Array.isArray(value) && value.every((w) => typeof w === 'string' && w.trim().length >= 3) ? value.map((w) => w.trim()) : no(`${name} needs to be a list of words of 3 letters or more`));
+  // What has to show in a card's picture: its middle and how wide it is, from 0 to 1.
+  const focus = (value, name) => {
+    if (value == null) return null;
+    const { x, y, wide } = value;
+    return [x, y, wide].every((n) => typeof n === 'number' && n >= 0 && n <= 1) && wide >= 0.1 ? { x, y, wide } : no(`${name} needs x, y and wide from 0 to 1`);
+  };
   const ask = raw.ask ?? {};
   return {
     looks, always, words,
@@ -36,6 +42,7 @@ export function checkMenu(raw) {
       look: looks.some((l) => l.id === c?.look) ? c.look : no(`card ${n + 1} is for a look that isn't there`),
       headline: text(c.headline, `card ${n + 1}: headline`, 60), button: text(c.button, `card ${n + 1}: button`, 24),
       before: picture(c.before ?? no(`card ${n + 1} has no before`), 'before'), after: picture(c.after ?? no(`card ${n + 1} has no after`), 'after'),
+      beforeFocus: focus(c.beforeFocus, `card ${n + 1}: beforeFocus`), afterFocus: focus(c.afterFocus, `card ${n + 1}: afterFocus`),
     })),
   };
 }

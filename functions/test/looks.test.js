@@ -314,6 +314,9 @@ test('an order prints the very picture that was hung, only bigger', async () => 
 test('a menu with a mistake in it never goes live', () => {
   const good = { always: 'x', looks: [{ id: 'a', name: 'A', line: 'l', prompt: 'p' }], ask: { words: 'w', before: 'b', after: 'a' }, agree: { version: 'v1', company: 'C', text: 't' } };
   checkMenu(good);
+  const card = { look: 'a', headline: 'h', button: 'b', before: 'x.jpg', after: 'y.jpg' };
+  assert.deepEqual(checkMenu({ ...good, cards: [{ ...card, afterFocus: { x: 0.5, y: 0.4, wide: 0.6, z: 1 } }] }).cards.map((c) => [c.beforeFocus, c.afterFocus]), [[null, { x: 0.5, y: 0.4, wide: 0.6 }]]);
+  assert.throws(() => checkMenu({ ...good, cards: [{ ...card, beforeFocus: { x: 2, y: 0, wide: 1 } }] }));
   for (const bad of [null, {}, { ...good, looks: [] }, { ...good, looks: [good.looks[0], good.looks[0]] }, { ...good, looks: [{ ...good.looks[0], id: 'words' }] }, { ...good, looks: [{ ...good.looks[0], picture: '../x.jpg' }] }, { ...good, words: { prompt: 'no place for them', hint: 'h' } }, { ...good, cards: [{ look: 'b' }] }, { ...good, agree: null }, { ...good, blocked: ['ab'] }]) assert.throws(() => checkMenu(bad));
 });
 

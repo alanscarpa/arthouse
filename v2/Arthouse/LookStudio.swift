@@ -2,6 +2,14 @@ import DeviceCheck
 import SwiftUI
 import UIKit
 
+/// The part of a picture that has to show: its middle and how wide it is, all from 0 to 1.
+struct LookFocus: Decodable, Equatable {
+    var x: Double
+    var y: Double
+    var wide: Double
+    static let usual = LookFocus(x: 0.5, y: 0.45, wide: 0.9)
+}
+
 /// What the server offers for photo looks (functions/looks.js). Names, samples and the text people
 /// say yes to all come from there, so they can change without a new version of the app.
 struct LookMenu: Decodable {
@@ -19,8 +27,9 @@ struct LookMenu: Decodable {
         let button: String
         let before: URL
         let after: URL
-        /// Where the slash crosses the middle, 0 to 1. Without one: halfway.
-        var split: Double?
+        /// What matters in each picture. Without them: most of the picture, around the middle.
+        var beforeFocus: LookFocus?
+        var afterFocus: LookFocus?
         var id: String { after.absoluteString }
     }
 

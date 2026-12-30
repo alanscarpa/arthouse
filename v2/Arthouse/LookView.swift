@@ -22,8 +22,8 @@ struct LookCards: View {
         let headline: String
         let line: String
         let button: String
-        /// Where the line crosses the middle of the picture, 0 to 1.
-        var split = 0.5
+        var beforeFocus = LookFocus.usual
+        var afterFocus = LookFocus.usual
         var kept: LookStudio.Kept?
         var look = ""
     }
@@ -44,7 +44,7 @@ struct LookCards: View {
         }
         for card in menu.cards where card.look != mine?.look {
             let name = menu.looks.first { $0.id == card.look }?.name ?? ""
-            out.append(Face(id: card.id, before: card.before, after: card.after, name: name, headline: card.headline, line: free > 0 ? "Your photo as art, \(free) free" : "Your photo as art", button: card.button, split: card.split ?? 0.5, look: card.look))
+            out.append(Face(id: card.id, before: card.before, after: card.after, name: name, headline: card.headline, line: free > 0 ? "Your photo as art, \(free) free" : "Your photo as art", button: card.button, beforeFocus: card.beforeFocus ?? .usual, afterFocus: card.afterFocus ?? .usual, look: card.look))
         }
         #if DEBUG
         if menu.cards.isEmpty { out += Face.samples.filter { $0.look != mine?.look } } // drawn ones, until the server has real ones
@@ -58,20 +58,20 @@ struct LookCards: View {
             VStack(alignment: .leading, spacing: 11) {
                 Text("Turn your pic into art").headline(26).padding(.horizontal, Look.side).accessibilityAddTraits(.isHeader)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 0) {
                         ForEach(faces) { face in
                             Button { if let kept = face.kept { openKept(kept) } else { pick(face.look) } } label: {
                                 LookCard(face: face, isShowing: (at ?? faces.first?.id) == face.id)
                             }
                             .buttonStyle(.plain)
-                            .containerRelativeFrame(.horizontal) { width, _ in min(faces.count > 1 ? width - 38 : width, faces.count > 1 ? 330 : 354) }
+                            .padding(.horizontal, Look.side)
+                            .containerRelativeFrame(.horizontal) // one whole card at a time
                         }
                     }
                     .scrollTargetLayout()
                 }
-                .scrollTargetBehavior(.viewAligned)
+                .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $at)
-                .contentMargins(.horizontal, Look.side, for: .scrollContent)
                 if faces.count > 1 {
                     HStack(spacing: 6) {
                         ForEach(faces) { face in
@@ -93,42 +93,55 @@ extension LookCards.Face {
     /// Drawn stand-ins, so the cards can be seen before the AI is on. Left out of release builds
     /// (project.yml), and to be replaced by pictures the feature really made.
     static var samples: [LookCards.Face] {
-        func one(_ file: String, _ look: String, _ name: String, _ headline: String, _ split: Double) -> LookCards.Face? {
-            guard let before = Bundle.main.url(forResource: "sample-\(file)-a", withExtension: "jpg"),
-                  let after = Bundle.main.url(forResource: "sample-\(file)-b", withExtension: "jpg") else { return nil }
-            return LookCards.Face(id: file, before: before, after: after, name: name, headline: headline, line: "Your photo as art, 3 free", button: "Use my pic", split: split, look: look)
+        func one(_ file: String, _ look: String, _ name: String, _ headline: String, _ before: LookFocus, _ after: LookFocus) -> LookCards.Face? {
+            guard let photo = Bundle.main.url(forResource: "sample-\(file)-a", withExtension: "jpg"),
+                  let art = Bundle.main.url(forResource: "sample-\(file)-b", withExtension: "jpg") else { return nil }
+            return LookCards.Face(id: file, before: photo, after: art, name: name, headline: headline, line: "Your photo as art, 3 free", button: "Use my pic", beforeFocus: before, afterFocus: after, look: look)
         }
         return [
-            one("dog", "royal", "Royal", "Always knew it.", 0.565),
-            one("cat", "loud-pop", "Loud", "Still judging you.", 0.44),
-            one("pals", "anime", "Anime", "Main characters.", 0.5),
+            one("dog", "royal", "Royal", "Always knew it.", LookFocus(x: 0.589, y: 0.5, wide: 0.48), LookFocus(x: 0.578, y: 0.5, wide: 0.48)),
+            one("cat", "loud-pop", "Loud", "Still judging you.", LookFocus(x: 0.432, y: 0.52, wide: 0.66), LookFocus(x: 0.405, y: 0.53, wide: 0.67)),
+            one("pals", "anime", "Anime", "Main characters.", LookFocus(x: 0.432, y: 0.6, wide: 0.745), LookFocus(x: 0.51, y: 0.6, wide: 0.91)),
         ].compactMap { $0 }
     }
 }
 #endif
 
-/// The photo left of a slash, the art right of it. The slash slides in once and then stays: dragging
-/// changes the card, so it can't move the line too.
+/// Two whole pictures with a slash between them: the photo left, the art right, each centered in its
+/// own half. The slash slides in once and then stays: dragging changes the card, so it can't move the
+/// line too.
 private struct LookCard: View {
     let face: LookCards.Face
     let isShowing: Bool
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var isIn = false
+    @State private var before: UIImage?
+    @State private var after: UIImage?
 
     var body: some View {
-        let split = isIn || still ? face.split : face.split + 0.28
+        let at = isIn || still ? 0.5 : 0.6
         VStack(spacing: 0) {
-            GeometryReader { space in
-                ZStack {
-                    sample(face.after, space.size)
-                    sample(face.before, space.size).clipShape(Slash(at: split))
-                    SlashLine(at: split).stroke(.white, lineWidth: 6)
+            Look.field
+                .aspectRatio(1 / 0.65, contentMode: .fit)
+                .overlay {
+                    ZStack {
+                        if let after { Half(image: after, focus: face.afterFocus, isLeft: false) }
+                        if let before { Half(image: before, focus: face.beforeFocus, isLeft: true).clipShape(Slash(at: at)) }
+                        SlashLine(at: at).stroke(.white, lineWidth: 6)
+                    }
                 }
+                .clipped()
+            // Under the picture, so nothing covers a face or a crown.
+            HStack {
+                Text("Your pic")
+                Spacer()
+                Text(face.name)
             }
-            .frame(height: 208)
-            .clipped()
-            .overlay(alignment: .topLeading) { tag("Your pic") }
-            .overlay(alignment: .topTrailing) { tag(face.name) }
+            .font(.gabarito(15, .extraBold))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 7)
+            .background(.black)
+            .foregroundStyle(.white)
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(face.headline).font(.gabarito(22, .black)).lineLimit(1).minimumScaleFactor(0.7)
@@ -148,6 +161,10 @@ private struct LookCard: View {
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(face.headline) \(face.line), \(face.name). \(face.button)")
+        .task(id: face.id) {
+            before = await picture(face.before)
+            after = await picture(face.after)
+        }
         .task(id: isShowing) {
             guard isShowing, !isIn else { return }
             try? await Task.sleep(for: .seconds(0.35))
@@ -156,15 +173,46 @@ private struct LookCard: View {
         }
     }
 
-    private func tag(_ words: String) -> some View {
-        Text(words).font(.gabarito(15, .extraBold)).padding(.horizontal, 11).padding(.vertical, 7)
-            .background(.black.opacity(0.85), in: .rect(cornerRadius: 11)).foregroundStyle(.white).padding(10)
+    private func picture(_ url: URL) async -> UIImage? {
+        guard let data = try? await URLSession.shared.data(from: url).0 else { return nil }
+        return await UIImage(data: data)?.byPreparingForDisplay()
+    }
+}
+
+/// One picture in one half of a card. What matters in it (`focus`) fits the half and sits in its
+/// middle, and the picture always reaches the edges.
+private struct Half: View {
+    let image: UIImage
+    let focus: LookFocus
+    let isLeft: Bool
+
+    var body: some View {
+        GeometryReader { space in
+            let place = self.place(in: space.size)
+            Image(uiImage: image).resizable()
+                .frame(width: place.width, height: place.height)
+                .offset(x: place.minX, y: place.minY)
+        }
+        .clipped()
     }
 
-    private func sample(_ url: URL, _ size: CGSize) -> some View {
-        AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Look.field }
-            .frame(width: size.width, height: size.height)
-            .clipped()
+    private func place(in card: CGSize) -> CGRect {
+        let own = image.size
+        guard own.width > 0, own.height > 0, card.width > 0 else { return .zero }
+        let half = card.width / 2
+        let lean = card.height * Slash.lean
+        // From the card's edge to the far end of the slash.
+        let left: CGFloat = isLeft ? 0 : half - lean
+        let right: CGFloat = isLeft ? half + lean : card.width
+        let middle: CGFloat = isLeft ? half / 2 : card.width - half / 2
+        let fit = half * 0.97 / (CGFloat(focus.wide) * own.width)
+        let cover = max((right - left) / own.width, card.height / own.height)
+        let scale = max(fit, cover)
+        let width = own.width * scale
+        let height = own.height * scale
+        let x = min(max(middle - CGFloat(focus.x) * width, right - width), left)
+        let y = min(max(card.height / 2 - CGFloat(focus.y) * height, card.height - height), 0)
+        return CGRect(x: x, y: y, width: width, height: height)
     }
 }
 
@@ -176,15 +224,15 @@ private struct Slash: Shape {
         set { at = newValue }
     }
 
-    /// How far the line leans to each side, in points.
-    static let lean: CGFloat = 34
+    /// How far the line leans to each side, as a share of the height.
+    static let lean: CGFloat = 0.115
 
     func path(in rect: CGRect) -> Path {
-        let x = rect.width * CGFloat(at)
+        let x = rect.width * CGFloat(at), lean = rect.height * Slash.lean
         var path = Path()
         path.move(to: .zero)
-        path.addLine(to: CGPoint(x: x + Slash.lean, y: 0))
-        path.addLine(to: CGPoint(x: x - Slash.lean, y: rect.height))
+        path.addLine(to: CGPoint(x: x + lean, y: 0))
+        path.addLine(to: CGPoint(x: x - lean, y: rect.height))
         path.addLine(to: CGPoint(x: 0, y: rect.height))
         path.closeSubpath()
         return path
@@ -199,11 +247,11 @@ private struct SlashLine: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        let x = rect.width * CGFloat(at)
+        let x = rect.width * CGFloat(at), lean = rect.height * Slash.lean
         var path = Path()
         // A little past both edges, so its ends don't show.
-        path.move(to: CGPoint(x: x + Slash.lean * 1.1, y: -rect.height * 0.05))
-        path.addLine(to: CGPoint(x: x - Slash.lean * 1.1, y: rect.height * 1.05))
+        path.move(to: CGPoint(x: x + lean * 1.1, y: -rect.height * 0.05))
+        path.addLine(to: CGPoint(x: x - lean * 1.1, y: rect.height * 1.05))
         return path
     }
 }
@@ -337,7 +385,7 @@ struct LookFlow: View {
                 }
                 Button { hangAsIs() } label: {
                     HStack(spacing: 16) {
-                        Image(decorative: photo.shown, scale: 1).resizable().scaledToFill().frame(width: 84, height: 112).clipped()
+                        Image(decorative: photo.shown, scale: 1).resizable().scaledToFit().frame(maxWidth: 112, maxHeight: 112)
                             .shadow(color: .black.opacity(0.25), radius: 5, y: 4)
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Leave it as is").font(.gabarito(22, .black))

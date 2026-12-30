@@ -50,7 +50,7 @@ struct SavedView: View {
                 ForEach(looks.kept) { one in
                     Button { kept = one } label: {
                         VStack(alignment: .leading, spacing: 7) {
-                            AsyncImage(url: one.after) { $0.resizable().scaledToFill() } placeholder: { Look.field }.frame(width: 143, height: 190).clipped()
+                            AsyncImage(url: one.after) { $0.resizable().scaledToFit() } placeholder: { Look.field }.frame(width: 143, height: 190, alignment: .bottom)
                             Text("Your photo, \(one.name.lowercased())").font(.gabarito(16, .bold)).lineLimit(1)
                         }
                         .frame(width: 143)
