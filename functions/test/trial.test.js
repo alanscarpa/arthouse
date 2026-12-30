@@ -225,7 +225,7 @@ test('the whole trial with kids on: no parent’s OK, no picture; with it the ph
   });
   const menu = checkMenu({
     always: 'A', blocked: [], kidsAlways: 'K', looks: [{ id: 'loud', name: 'Loud', line: 'l', kids: true, prompt: { pets: '{who}', people: '{who}', kids: '{who}' } }, { id: 'ink', name: 'Ink', line: 'l', prompt: 'I' }],
-    ask: { words: 'w', before: 'b', after: 'a', who: 'WHO?', age: 'g', kids: 'k' }, agree: { version: 'v1', company: 'fal', text: 't' }, adult: { version: 'a1', text: 't' }, guardian: { version: 'g1', text: 't' },
+    ask: { words: 'w', before: 'b', after: 'a', who: 'WHO?', age: 'g', kids: 'k', kidsPhoto: 'p', kidsAgain: 'n' }, agree: { version: 'v1', company: 'fal', text: 't' }, adult: { version: 'a1', text: 't' }, guardian: { version: 'g1', text: 't' },
   });
   const looks = createLooks({
     db: base, bucket: chunks(base), FieldValue, maker, live: false, menu: async () => menu,
