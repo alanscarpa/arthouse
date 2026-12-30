@@ -14,6 +14,8 @@ final class Gallery: ObservableObject {
     @Published private(set) var room: Room
     @Published private(set) var deck = Deck(day: 0, cards: [])
     private(set) var search = ArtSearch(ArtEngine([]))
+    /// The day whose deck was counted as done, so undoing the last card doesn't count it twice.
+    private var counted = 0
     /// What was before each answer in the deck, for Undo.
     private var before: [(taste: Taste, saved: [String], deck: Deck)] = []
     /// What the server hasn't heard yet, for "Top sellers" and "Most hung".
@@ -71,7 +73,6 @@ final class Gallery: ObservableObject {
             use(list)
         } catch {
             PhoneLog.step("art list not loaded", ["error": LogText.reason(error), "kept": engine.art.count])
-            Track.problem("art list not loaded", error)
         }
     }
 
@@ -126,7 +127,7 @@ final class Gallery: ObservableObject {
         } else {
             saved.insert(piece.id, at: 0)
             note(.saved, piece)
-            Track.event(.saved, ["genre": piece.genres.first ?? "none"])
+            Track.event(.artSaved, ["genre": piece.genres.first ?? "none"])
         }
         UserDefaults.standard.set(saved, forKey: Self.savedKey)
     }
@@ -134,7 +135,6 @@ final class Gallery: ObservableObject {
     func notMyStyle(_ piece: ArtPiece) {
         if saved.contains(piece.id) { toggleSaved(piece) }
         note(.notMyStyle, piece)
-        Track.event(.notMyStyle, ["genre": piece.genres.first ?? "none"])
     }
 
     func forgetTaste() {
@@ -196,11 +196,14 @@ final class Gallery: ObservableObject {
         before.append((taste, saved, deck))
         taste.judged[piece.id] = (taste.judged.values.max() ?? 0) + 1
         if yep, !isSaved(piece) { toggleSaved(piece) } else { note(yep ? .saved : .nah, piece) }
-        Track.event(.deckAnswer, ["yep": yep, "genre": piece.genres.first ?? "none"])
+        Track.event(.deckAnswered, ["answer": yep, "genre": piece.genres.first ?? "none"])
         deck.at += 1
         if yep { deck.yeps.append(piece.id) }
         Self.write(deck, "deck.json")
-        if deck.isOver { Track.event(.deckDone, ["yeps": deck.yeps.count]) }
+        if deck.isOver, counted != deck.day {
+            counted = deck.day
+            Track.event(.deckDone, ["count": deck.yeps.count])
+        }
     }
 
     var canUndo: Bool { !before.isEmpty }

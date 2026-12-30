@@ -126,7 +126,6 @@ final class Shop: ObservableObject {
             catalog = try JSONDecoder().decode(Catalog.self, from: try await Backend.call("GET", "v1/catalog"))
         } catch {
             PhoneLog.step("shop stays closed", ["error": LogText.reason(error)])
-            Track.problem("shop stays closed", error)
         }
         practice()
     }
@@ -180,10 +179,10 @@ final class Shop: ObservableObject {
         let checkout = try JSONDecoder().decode(Checkout.self, from: try await Backend.call("POST", "v1/orders/\(order.id)/checkout", json: [:]))
         // The photos go to our server and the money to Stripe, and nowhere else.
         guard checkout.url.scheme == "https", checkout.url.host() == "checkout.stripe.com" else {
-            PhoneLog.fail("payment page from somewhere else")
+            PhoneLog.trouble("payment page from somewhere else")
             throw Backend.Failure.said(0, "Something went wrong. Nothing was charged.")
         }
-        Track.event(.checkoutOpened, hanging.trackFacts)
+        Track.event(.beginCheckout, hanging.trackFacts)
         return (order.id, checkout.url)
     }
 }

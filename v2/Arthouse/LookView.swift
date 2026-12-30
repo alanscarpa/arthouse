@@ -353,7 +353,7 @@ struct LookFlow: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $ready) { ready in BuyView(hanging: ready.hanging, close: { dismiss() }, look: ready.look) }
         }
-        .sheet(item: $asking) { choice in
+        .sheet(item: $asking, onDismiss: { if !studio.hasAgreed { Track.event(.lookLeft, ["kind": "said-no"]) } }) { choice in
             if let agree = studio.menu?.agree {
                 AgreeSheet(agree: agree) {
                     studio.agree()
@@ -374,7 +374,7 @@ struct LookFlow: View {
             guard !hasBegun else { return }
             hasBegun = true
             if let made = start.made { return hang(made) }
-            if !start.isBack { Track.event(.looksShown, ["from": start.look == nil ? "photo" : "card"]) }
+            if !start.isBack { Track.screen(.looks) }
             if studio.isOn, job == nil, let look = studio.menu?.looks.first(where: { $0.id == start.look }) { choose(.ready(look)) }
         }
         .onDisappear { studio.isWatched = false }
@@ -388,10 +388,9 @@ struct LookFlow: View {
     private func choose(_ choice: LookChoice) {
         typing = false
         if !studio.isOn { notYet = true } else if studio.isMaking { isBusy = true } else if studio.left == 0 {
-            Track.event(.lookTriesOut)
+            Track.event(.lookRefused, ["kind": "tries"])
             noTries = true
         } else if studio.hasAgreed { studio.start(photo, choice) } else {
-            Track.event(.lookYesAsked)
             asking = choice
         }
     }
@@ -414,7 +413,7 @@ struct LookFlow: View {
                     Button("Close", systemImage: "chevron.left") { dismiss() }.labelStyle(.iconOnly).buttonStyle(Pill())
                     Text("Your pic").headline(34)
                 }
-                Button { Track.event(.lookSkipped); hangAsIs() } label: {
+                Button { Track.event(.lookLeft, ["kind": "as-is"]); hangAsIs() } label: {
                     HStack(spacing: 16) {
                         Image(decorative: photo.shown, scale: 1).resizable().scaledToFit().frame(maxWidth: 112, maxHeight: 112)
                             .shadow(color: .black.opacity(0.25), radius: 5, y: 4)

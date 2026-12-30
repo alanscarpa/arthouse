@@ -129,6 +129,8 @@ test('something breaks: the phone sees a plain line, the log has the reason unde
   assert.equal(got.status, 500);
   assert.ok(!got.text.includes('fire'));
   const line = lines.map((l) => JSON.parse(l)).find((l) => l.message === 'request failed');
+  assert.equal(line.event, 'action_failed');
+  assert.match(line.action, /^[a-z][a-z0-9-]*$/);
   assert.equal(line.tapId, 'findmyreason');
   assert.match(line.reason, /database on fire/);
   assert.equal(got.headers.get('x-arthouse-tap'), 'findmyreason');

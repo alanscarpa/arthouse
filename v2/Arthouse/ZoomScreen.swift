@@ -33,6 +33,7 @@ struct ZoomScreen: View {
             Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).buttonStyle(Pill()).padding(.horizontal, 14).padding(.top, 8)
         }
         .statusBarHidden()
+        .trackScreen(.zoom)
         .accessibilityAction(.escape) { dismiss() }
     }
 }

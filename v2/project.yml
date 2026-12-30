@@ -41,7 +41,7 @@ targets:
       path: Arthouse/Info.plist
       properties:
         CFBundleDisplayName: $(APP_NAME)
-        CFBundleShortVersionString: "2.0.9"
+        CFBundleShortVersionString: "2.0.10"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UIAppFonts: [Gabarito-Medium.ttf, Gabarito-Bold.ttf, Gabarito-ExtraBold.ttf, Gabarito-Black.ttf]
@@ -51,6 +51,7 @@ targets:
         NSPhotoLibraryAddUsageDescription: Arthouse saves the picture of your wall to Photos.
         # Counts of what people do, and nothing for ads: no vendor ID, no ad signals. The app names its own screens.
         GOOGLE_ANALYTICS_REGISTRATION_WITH_AD_NETWORK_ENABLED: false
+        FIREBASE_ANALYTICS_COLLECTION_ENABLED: false # the app turns it on, after reading the switch in Settings
         GOOGLE_ANALYTICS_IDFV_COLLECTION_ENABLED: false
         GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS: false
         FirebaseAutomaticScreenReportingEnabled: false

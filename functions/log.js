@@ -111,7 +111,9 @@ export function why(error) {
 /** One line for a request that didn't work: an error when it's our fault, a warning when it was turned back. */
 export function logFailure(error, fields = {}) {
   const status = error?.status ?? 500;
-  if (status >= 500) log.error('request failed', { ...fields, ...why(error) });
+  // The action without the IDs in it, so the same one can be counted.
+  const action = String(fields.path ?? '').split('/').filter((part) => /^[a-z][a-z0-9-]*$/.test(part) && part !== 'v1').join('-') || 'request';
+  if (status >= 500) log.error('request failed', { event: 'action_failed', action, code: `server ${status}`, ...fields, ...why(error) });
   else log.warn('request turned back', { ...fields, ...why(error) });
 }
 

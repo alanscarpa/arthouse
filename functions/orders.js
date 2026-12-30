@@ -248,6 +248,8 @@ export function createOrders({ db, bucket, stripe, printer, art, live, prices, u
           if (usable && live) art.sold(t, o.get('items').flatMap((i) => (i.art ? [i.art.id] : [])));
           return usable ? 'send' : 'stuck';
         });
+        // Stuck or not, money came in.
+        if (fresh) log.info('money in', { event: 'purchase', orderId: id, value: it.amount_subtotal / 100, currency: 'USD', live });
         if (fresh === 'stuck') log.error('paid order needs a person', { alert: 'paid-not-printed', orderId: id });
         if (fresh === 'send') {
           log.info('order paid', { orderId: id, live });
@@ -272,14 +274,15 @@ export function createOrders({ db, bucket, stripe, printer, art, live, prices, u
       if (event.type === 'charge.refunded' && it.refunded === true && typeof it.payment_intent === 'string') {
         const found = await orders.where('stripe.intent', '==', it.payment_intent).limit(1).get();
         if (found.empty) return;
-        await db.runTransaction(async (t) => {
+        const price = await db.runTransaction(async (t) => {
           const o = await t.get(found.docs[0].ref);
-          if (o.get('status') === 'refunded') return;
+          if (o.get('status') === 'refunded') return null; // Stripe sends the same event more than once
           t.update(o.ref, { status: 'refunded' });
           // An order that never counted as a sale (its payment didn't match) isn't taken off either.
           if (live && !o.get('uncounted')) art.sold(t, o.get('items').flatMap((i) => (i.art ? [i.art.id] : [])), o.get('paidAt').toMillis(), -1);
+          return o.get('price');
         });
-        log.info('order refunded', { orderId: found.docs[0].id });
+        if (price !== null) log.info('order refunded', { event: 'refund', orderId: found.docs[0].id, value: price / 100, currency: 'USD', live });
       }
     },
 

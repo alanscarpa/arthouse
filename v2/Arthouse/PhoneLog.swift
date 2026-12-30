@@ -32,7 +32,8 @@ enum PhoneLog {
     static func fail(_ step: String, _ error: Error? = nil, _ facts: [String: Any?] = [:], tap: String? = Trace.current) {
         trouble(step, error, facts, tap: tap)
         guard Backend.isReady, !(error is CancellationError) else { return }
-        Track.problem(step, error)
+        Track.failed(step, error)
+        guard Track.isAllowed else { return }
         if let code = (error as? URLError)?.code, code == .notConnectedToInternet || code == .cancelled { return }
         var info: [String: Any] = LogText.facts(facts)
         if let error { info["error"] = LogText.reason(error) }
@@ -52,7 +53,7 @@ enum PhoneLog {
 
     private static func add(_ step: String, _ facts: [String: String], _ tap: String?, failed: Bool) {
         let at = (Date().timeIntervalSince1970 * 1000).rounded()
-        if Backend.isReady {
+        if Backend.isReady, Track.isAllowed {
             // Crashlytics keeps the last steps and sends them only with a crash or a failure.
             let words = facts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
             Crashlytics.crashlytics().log("\(failed ? "! " : "")\(step) \(words)")
@@ -86,7 +87,7 @@ enum PhoneLog {
         #if DEBUG
         let crashed = Backend.isReady && Crashlytics.crashlytics().didCrashDuringPreviousExecution()
         if crashed { step("the last run crashed") }
-        if crashed || UserDefaults.standard.bool(forKey: unsentKey) { Task { await sendLastRun() } }
+        if Track.isAllowed, crashed || UserDefaults.standard.bool(forKey: unsentKey) { Task { await sendLastRun() } }
         test()
         #endif
     }
@@ -150,6 +151,7 @@ extension PhoneLog {
 
     /// A few seconds later, so the steps right after the failure, and other failures with it, go along.
     private static func sendSoon() {
+        guard Track.isAllowed else { return }
         UserDefaults.standard.set(true, forKey: unsentKey)
         queue.async {
             guard !waiting else { return }

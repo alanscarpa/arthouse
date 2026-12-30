@@ -34,6 +34,7 @@ struct OrdersView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await load() }
             .refreshable { await load() }
+            .trackScreen(.orders)
         }
     }
 
@@ -43,6 +44,7 @@ struct OrdersView: View {
             trouble = nil
         } catch is CancellationError {
         } catch {
+            PhoneLog.fail("orders not loaded", error)
             trouble = (error as? LocalizedError)?.errorDescription ?? "Try again in a minute."
         }
         loaded = true
@@ -54,6 +56,7 @@ struct SettingsView: View {
     @EnvironmentObject private var gallery: Gallery
     @EnvironmentObject private var looks: LookStudio
     @State private var asking = false
+    @State private var reports = Track.isAllowed
 
     var body: some View {
         NavigationStack {
@@ -62,6 +65,11 @@ struct SettingsView: View {
                     Button("Forget what I like", role: .destructive) { asking = true }
                 } footer: {
                     Text("Arthouse learns your style from what you open, hang and save. What it learns stays on this phone.")
+                }
+                Section {
+                    Toggle("Share crash and usage reports", isOn: $reports).onChange(of: reports) { _, on in Track.isAllowed = on }
+                } footer: {
+                    Text("Tells us what breaks and what people use. Never your photos, your name or anything you type.")
                 }
                 if looks.hasAgreed {
                     Section {
@@ -79,6 +87,7 @@ struct SettingsView: View {
             }
             .font(.gabarito(17))
             .navigationTitle("Settings")
+            .trackScreen(.settings)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .confirmationDialog("Forget what I like?", isPresented: $asking, titleVisibility: .visible) {
                 Button("Forget it", role: .destructive) { gallery.forgetTaste() }

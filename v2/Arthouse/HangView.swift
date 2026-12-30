@@ -34,15 +34,13 @@ struct HangView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
         }
-        .sheet(item: $shared) { ShareSheet(items: [$0.image]) }
+        .sheet(item: $shared) { ShareSheet(items: [$0.image], kind: "wall") }
         .onChange(of: session.hung) { _, hung in
             guard hung else { return }
             for art in hanging.subjects.compactMap({ $0.art }) { gallery.note(.hung, art) }
         }
-        .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
-            Track.event(.cameraOpened, ["what": hanging.what])
-        }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .trackScreen(.camera)
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
@@ -100,7 +98,6 @@ struct HangView: View {
                 }
             }
             Button(shop.total(hanging).map { "Get it, \(Shop.money($0))" } ?? "Use this size") {
-                Track.event(.getTapped, ["from": "camera", "what": hanging.what])
                 chosen()
                 dismiss()
             }
@@ -113,7 +110,6 @@ struct HangView: View {
 
     private func share() async {
         guard let image = await session.photo() else { return }
-        Track.event(.shared)
         shared = Shot(image: image)
     }
 
@@ -121,7 +117,6 @@ struct HangView: View {
     private func matchRoom() async {
         guard let image = await session.emptyPhoto()?.cgImage else { return }
         gallery.useRoom(image)
-        Track.event(.roomMatched)
         withAnimation { note = "Matched. Art for this room is in the shop." }
         try? await Task.sleep(for: .seconds(2.5))
         withAnimation { note = nil }

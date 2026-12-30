@@ -62,6 +62,7 @@ struct WallScreen: View {
         .sheet(isPresented: $rooms) { RoomSheet() }
         .fullScreenCover(item: $zoom) { ZoomScreen(start: $0) }
         .onAppear { since = Date() }
+        .trackScreen(.wall)
     }
 
     // MARK: The wall
@@ -86,7 +87,6 @@ struct WallScreen: View {
             gallery.note(.looked, piece)
             acted = true
         }
-        Track.event(.zoomed, ["what": isSet ? "set" : "art"])
         zoom = ZoomStart(prints: (isSet ? art : [piece]).map { OnWall($0) }, first: n)
     }
 
@@ -159,7 +159,7 @@ struct WallScreen: View {
                     IconLabel(icon: "bubble.left.fill", words: "Ask the roommate")
                 }
                 .buttonStyle(IconButton())
-                Button(busy ? "One moment…" : shop.isOpen ? "Get it" : "Pick a size") { get() }.buttonStyle(BigButton()).disabled(busy)
+                Button(busy ? "One moment…" : shop.isOpen ? "Get it" : "Pick a size") { make { buying = $0 } }.buttonStyle(BigButton()).disabled(busy)
             }
         }
         .padding(.horizontal, Look.side)
@@ -274,11 +274,6 @@ struct WallScreen: View {
 
     // MARK: Your wall, and buying
 
-    private func get() {
-        Track.event(.getTapped, ["from": "wall", "what": isSet ? "set" : "art"])
-        make { buying = $0 }
-    }
-
     private func make(_ go: @escaping @MainActor (Ready) -> Void) {
         guard !busy, let piece else { return }
         busy = true
@@ -326,7 +321,7 @@ struct AskButton<Face: View>: View {
 
     var body: some View {
         Button { ask() } label: { face() }
-            .sheet(item: $asking) { ShareSheet(items: [$0.image, "\(name) for our wall. Yep or nope?"]).presentationDetents([.medium, .large]) }
+            .sheet(item: $asking) { ShareSheet(items: [$0.image, "\(name) for our wall. Yep or nope?"], kind: "ask").presentationDetents([.medium, .large]) }
     }
 
     private func ask() {
@@ -339,13 +334,22 @@ struct AskButton<Face: View>: View {
         let renderer = ImageRenderer(content: card)
         renderer.scale = max(scale, 2)
         guard let image = renderer.uiImage else { return PhoneLog.fail("picture for the roommate not drawn") }
-        Track.event(.shared)
         asking = Asking(image: image)
     }
 }
 
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
+    /// For the counts, and only when it really left the app.
+    let kind: String
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        sheet.completionWithItemsHandler = { [kind] _, sent, _, _ in
+            if sent { Track.event(.share, ["kind": kind]) }
+        }
+        return sheet
+    }
+
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

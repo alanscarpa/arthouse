@@ -22,6 +22,7 @@ struct DeckView: View {
         .background(Look.page)
         .foregroundStyle(Look.ink)
         .onAppear { gallery.refreshDay() }
+        .trackScreen(.deck)
         .fullScreenCover(item: $opened) { WallScreen(opened: $0) }
     }
 
@@ -143,7 +144,7 @@ struct DeckView: View {
 
     private func topSet(_ three: [ArtPiece]) -> some View {
         let product = shop.shown(three[0], upTo: 12)
-        return Button { Track.event(.setOpened, ["from": "deck"]); opened = Opened(art: three, isSet: true) } label: {
+        return Button { Track.event(.artOpened, ["place": "deck", "what": "set"]); opened = Opened(art: three, isSet: true) } label: {
             VStack(spacing: 0) {
                 Stage(room: gallery.room, prints: three.map { OnWall($0) }, product: product).frame(height: 280)
                 HStack {

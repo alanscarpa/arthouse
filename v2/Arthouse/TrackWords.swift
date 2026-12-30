@@ -1,70 +1,68 @@
 import Foundation
 
-/// Everything the app counts, in the order people go through it (README, "What we count"). Foundation
-/// only, so `tests/run.sh` can check it.
+/// Everything the app counts (README, "What we count"). The first part has the same names and meanings
+/// in every app Alan owns, so they can stand side by side. Foundation only, so `tests/run.sh` can check it.
 enum TrackEvent: String, CaseIterable {
-    // Looking around
-    case pickDone = "pick_done"
-    case pickSkipped = "pick_skipped"
-    case tabOpened = "tab_opened"
-    case searched = "searched"
+    // Shared by every app. Never renamed.
+    case setupDone = "setup_done"
+    case firstWin = "first_win"
+    case win = "win"
+    case share = "share"
+    case permissionAnswered = "permission_answered"
+    case paywallSeen = "paywall_seen"
+    case beginCheckout = "begin_checkout"
+    case purchase = "purchase"
+    case actionFailed = "action_failed"
+
+    // This app's own.
     case artOpened = "art_opened"
-    case setOpened = "set_opened"
-    case zoomed = "art_zoomed"
-    case saved = "art_saved"
-    case notMyStyle = "art_not_my_style"
-    case deckAnswer = "deck_answer"
+    case artSaved = "art_saved"
+    case searched = "art_searched"
+    case deckAnswered = "deck_answered"
     case deckDone = "deck_done"
-    case shared = "picture_shared"
-    // Their own wall
-    case cameraOpened = "camera_opened"
-    case cameraTrouble = "camera_trouble"
     case wallMissed = "wall_missed"
-    case hung = "picture_hung"
-    case roomMatched = "room_matched"
-    // Their own photo, and the looks
-    case lookCardTapped = "look_card_tapped"
     case photoPicked = "photo_picked"
-    case looksShown = "looks_shown"
-    case lookSkipped = "look_skipped"
-    case lookYesAsked = "look_yes_asked"
-    case lookYes = "look_yes"
+    case lookCardOpened = "look_card_opened"
     case lookAsked = "look_asked"
-    case lookMade = "look_made"
     case lookRefused = "look_refused"
-    case lookFailed = "look_failed"
-    case lookCancelled = "look_cancelled"
-    case lookTriesOut = "look_tries_out"
-    // Buying
-    case getTapped = "get_tapped"
-    case sizesOpened = "sizes_opened"
+    case lookLeft = "look_left"
     case sizePicked = "size_picked"
-    case buyTapped = "buy_tapped"
-    case checkoutOpened = "checkout_opened"
     case checkoutLeft = "checkout_left"
-    case checkoutExpired = "checkout_expired"
-    case ordered = "print_ordered"
-    // What went wrong. The details are in Crashlytics under the same step.
-    case problem = "problem"
+}
+
+/// The screens, by the names they have in the counts.
+enum TrackScreen: String, CaseIterable {
+    case first, shop, deck, saved, photo, wall, camera, zoom, looks, orders, settings
 }
 
 /// What may go with an event. Anything else is dropped here, in one place, so a photo, a name, an
 /// address or something typed can't slip along: only known facts, and only numbers, yes or no, and
 /// short codes like "12x16".
 enum TrackFacts {
-    static let names: Set<String> = ["from", "tab", "genre", "found", "yep", "yeps", "way", "look", "what", "kind", "size", "count", "dollars", "test", "seconds", "step", "offline"]
+    /// `kind` to `currency` are shared by every app; the last three are ours.
+    static let names: Set<String> = ["kind", "place", "method", "action", "code", "permission", "answer", "size", "count", "value", "currency", "genre", "look", "what"]
 
     static func clean(_ facts: [String: Any]) -> [String: Any] {
         var out: [String: Any] = [:]
         for (name, value) in facts where names.contains(name) {
             switch value {
-            case let yes as Bool: out[name] = yes ? 1 : 0
-            case let number as Int: out[name] = min(max(number, 0), 100_000)
-            case let text as String: out[name] = isCode(text) ? text : "other"
+            case let yes as Bool: out[name] = yes ? "yes" : "no"
+            case let number as Int: out[name] = band(number)
+            case let money as Double where name == "value": out[name] = money
+            case let text as String: out[name] = isFine(text, for: name) ? text : "other"
             default: break
             }
         }
         return out
+    }
+
+    private static func isFine(_ text: String, for name: String) -> Bool {
+        switch name {
+        // An error's family and number, like "NSURLErrorDomain -1001". Never its words.
+        case "code": return text.range(of: "^[A-Za-z0-9_.-]{1,80}( -?[0-9]{1,9})?$", options: .regularExpression) != nil
+        case "currency": return text.range(of: "^[A-Z]{3}$", options: .regularExpression) != nil
+        default: return isCode(text)
+        }
     }
 
     /// Lower case letters, digits and dashes, up to 40.
@@ -76,5 +74,17 @@ enum TrackFacts {
     static func code(_ step: String) -> String {
         let parts = step.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
         return String(parts.joined(separator: "-").prefix(40))
+    }
+
+    /// Amounts in bands, so nobody can be told apart by an exact number.
+    static func band(_ number: Int) -> String {
+        switch number {
+        case ...0: return "0"
+        case 1: return "1"
+        case ...5: return "2 to 5"
+        case ...20: return "6 to 20"
+        case ...100: return "21 to 100"
+        default: return "over 100"
+        }
     }
 }

@@ -39,12 +39,13 @@ struct ShopView: View {
         .foregroundStyle(Look.ink)
         .fullScreenCover(item: $opened) { WallScreen(opened: $0) }
         .sheet(isPresented: $rooms) { RoomSheet() }
+        .trackScreen(.shop)
         .fullScreenCover(item: $start) { LookFlow(start: $0) }
         .fullScreenCover(item: $kept) { KeptLookScreen(kept: $0) }
         .photoPicker(isOn: $picking) { result in
             switch result {
             case .success(let picture):
-                Track.event(.photoPicked)
+                Track.event(.photoPicked, ["place": "card"])
                 start = LookStart(photo: picture, look: look)
             case .failure(let error): trouble = error.localizedDescription
             }
@@ -111,7 +112,7 @@ struct ShopView: View {
     @ViewBuilder private var rows: some View {
         let all = gallery.browse
         LookCards(pick: { look in
-            Track.event(.lookCardTapped, ["look": look])
+            Track.event(.lookCardOpened, ["look": look])
             self.look = look
             picking = true
         }, openKept: { kept = $0 })
@@ -191,7 +192,7 @@ struct ShopView: View {
     private func countSearch() {
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         let answer = gallery.search.find(text, gallery.taste)
-        Track.event(.searched, ["found": affordable(gallery.pieces(answer.exact), under: answer.under).count])
+        Track.event(.searched, ["count": affordable(gallery.pieces(answer.exact), under: answer.under).count])
     }
 
     private func affordable(_ art: [ArtPiece], under: Int?) -> [ArtPiece] {
@@ -223,12 +224,12 @@ struct ShopView: View {
     private func show(_ piece: ArtPiece, from place: String, then rest: [ArtPiece] = []) {
         typing = false
         gallery.note(.opened, piece)
-        Track.event(.artOpened, ["from": place, "genre": piece.genres.first ?? "none"])
+        Track.event(.artOpened, ["place": place, "what": "art", "genre": piece.genres.first ?? "none"])
         opened = Opened(art: [piece] + rest)
     }
 
     private func openSet(_ pieces: [ArtPiece]) {
-        Track.event(.setOpened, ["from": "shop"])
+        Track.event(.artOpened, ["place": "shop", "what": "set"])
         opened = Opened(art: pieces, isSet: true)
     }
 }

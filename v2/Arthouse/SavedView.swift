@@ -28,7 +28,7 @@ struct SavedView: View {
                     Text("Nothing yet. Tap the heart on anything you’d hang.").font(.gabarito(17)).foregroundStyle(Look.quiet).padding(.horizontal, Look.side)
                 }
                 ArtGrid(art: gallery.savedPieces) { piece in
-                    Track.event(.artOpened, ["from": "saved", "genre": piece.genres.first ?? "none"])
+                    Track.event(.artOpened, ["place": "saved", "what": "art", "genre": piece.genres.first ?? "none"])
                     opened = Opened(art: [piece] + gallery.savedPieces.filter { $0.id != piece.id })
                 }
             }
@@ -37,6 +37,7 @@ struct SavedView: View {
         .background(Look.page)
         .foregroundStyle(Look.ink)
         .fullScreenCover(item: $opened) { WallScreen(opened: $0) }
+        .trackScreen(.saved)
         .fullScreenCover(item: $kept) { KeptLookScreen(kept: $0) }
         .sheet(item: $sheet) { sheet in
             switch sheet {
@@ -105,10 +106,11 @@ struct YourPicView: View {
             }
         }
         .fullScreenCover(item: $start) { LookFlow(start: $0) }
+        .trackScreen(.photo)
         .photoPicker(isOn: $picking) { result in
             switch result {
             case .success(let picture):
-                Track.event(.photoPicked)
+                Track.event(.photoPicked, ["place": "tab"])
                 // With the photo looks on, they choose first. Without: straight to the wall and the sizes.
                 if looks.offer != nil { start = LookStart(photo: picture) } else { ready = WallScreen.Ready(hanging: Hanging([Subject(source: .photo(picture))], product: Product(size: PrintSize.with(id: "18x24") ?? Product().size))) }
             case .failure(let error): trouble = error.localizedDescription

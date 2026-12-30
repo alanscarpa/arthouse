@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The four places in the app. The first open starts with "Tap 3 you'd actually hang".
 struct RootView: View {
-    enum Tab: String { case shop, deck, saved, photo }
+    enum Tab: Hashable { case shop, deck, saved, photo }
 
     @EnvironmentObject private var gallery: Gallery
     @EnvironmentObject private var looks: LookStudio
@@ -47,9 +47,8 @@ struct RootView: View {
                 }
             }
             .fullScreenCover(item: $start) { LookFlow(start: $0) }
-            .onChange(of: tab) { _, now in Track.event(.tabOpened, ["tab": now.rawValue]) }
         } else {
-            PickView(engine: gallery.engine).id(gallery.art.map(\.id)) // starts over when the server's art comes in
+            PickView(engine: gallery.engine).id(gallery.art.map(\.id)).trackScreen(.first) // starts over when the server's art comes in
         }
     }
 }
@@ -128,12 +127,12 @@ struct PickView: View {
     }
 
     private func skip() {
-        Track.event(.pickSkipped, ["count": pick.picked.count])
+        Track.once(.setupDone, ["kind": "skipped"])
         gallery.start(nil)
     }
 
     private func done() {
-        Track.event(.pickDone, ["count": pick.picked.count])
+        Track.once(.setupDone, ["kind": "picked"])
         PhoneLog.step("picked three", ["pieces": pick.picked.joined(separator: " ")])
         withAnimation { gallery.start(pick) }
     }

@@ -1,4 +1,5 @@
 import ARKit
+import AVFoundation
 import RealityKit
 import SwiftUI
 
@@ -40,6 +41,8 @@ final class WallSession: NSObject, ObservableObject {
     private var plane: WallPlane?
     private var shown = ""
     private var openedAt = Date()
+    /// Hanging it again on the same visit is no second win.
+    private var counted = false
     private var grab: SIMD3<Float>?
 
     static var works: Bool { ARWorldTrackingConfiguration.isSupported }
@@ -63,6 +66,13 @@ final class WallSession: NSObject, ObservableObject {
     func start() {
         trouble = nil
         openedAt = Date()
+        // Only to count the answer: the camera asks for itself right after this, and iOS asks once.
+        if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+            Task {
+                let yes = await AVCaptureDevice.requestAccess(for: .video)
+                Track.event(.permissionAnswered, ["permission": "camera", "answer": yes])
+            }
+        }
         view.session.run(guide.configuration(), options: [.resetTracking, .removeExistingAnchors])
         takeDown()
         PhoneLog.step("camera started", ["laser": WallMath.phoneHasLaser, "way": guide.name])
@@ -115,7 +125,7 @@ final class WallSession: NSObject, ObservableObject {
             words = error.message
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
             PhoneLog.step("wall not found", ["way": guide.name, "why": error])
-            Track.event(.wallMissed, ["way": TrackFacts.code(guide.name)])
+            Track.event(.wallMissed, ["method": TrackFacts.code(guide.name)])
         case .success(let spot):
             plane = spot.plane
             group.setPosition(spot.place, relativeTo: nil)
@@ -126,7 +136,8 @@ final class WallSession: NSObject, ObservableObject {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             let away = spot.plane.distance(from: WallMath.cameraPosition(frame))
             PhoneLog.step("hung", ["way": guide.name, "meters away": String(format: "%.2f", away), "seconds": Int(Date().timeIntervalSince(openedAt)), "pictures": prints.filter(\.isEnabled).count])
-            Track.event(.hung, ["way": TrackFacts.code(guide.name), "count": prints.filter(\.isEnabled).count, "seconds": Int(Date().timeIntervalSince(openedAt))])
+            if !counted { Track.win("wall", ["method": TrackFacts.code(guide.name)]) }
+            counted = true
         }
     }
 
@@ -188,7 +199,6 @@ extension WallSession: ARSessionDelegate {
         MainActor.assumeIsolated {
             PhoneLog.fail("camera stopped", error)
             let denied = (error as? ARError)?.code == .cameraUnauthorized
-            Track.event(.cameraTrouble, ["step": denied ? "not-allowed" : "stopped"])
             trouble = denied ? "Arthouse needs the camera to show your wall. Turn it on in Settings." : "The camera stopped. Go back and try again."
         }
     }

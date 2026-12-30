@@ -194,7 +194,6 @@ final class LookStudio: ObservableObject {
                 switch error {
                 case Trouble.refused, Trouble.noTries: break // counted where the server said so
                 default:
-                    Track.event(.lookFailed, ["look": lookID(choice)])
                     PhoneLog.fail("photo look not made", error)
                 }
                 job?.state = .failed((error as? LocalizedError)?.errorDescription ?? "Something broke on our end.", refused: refused)
@@ -209,7 +208,7 @@ final class LookStudio: ObservableObject {
 
     /// Stops it, or forgets how it ended.
     func clear() {
-        if isMaking, let job { Track.event(.lookCancelled, ["look": lookID(job.choice)]) }
+        if isMaking, let job { Track.event(.lookLeft, ["kind": "cancelled", "look": lookID(job.choice)]) }
         work?.cancel()
         work = nil
         job = nil
@@ -250,7 +249,6 @@ final class LookStudio: ObservableObject {
         guard let agree = menu?.agree else { return }
         objectWillChange.send()
         agreedVersion = agree.version
-        Track.event(.lookYes)
         PhoneLog.step("said yes to photo looks", ["version": agree.version])
     }
 
@@ -294,7 +292,6 @@ final class LookStudio: ObservableObject {
         }
         if let device { want["device"] = device }
         Track.event(.lookAsked, ["look": lookID(choice)])
-        let began = Date()
         do {
             let asked = try JSONDecoder().decode(Asked.self, from: try await Backend.call("POST", "v1/looks", function: "looks", json: want, timeout: 60))
             let state = try await send(jpeg, to: asked.id, device: device)
@@ -306,17 +303,17 @@ final class LookStudio: ObservableObject {
                 made.look = name
                 return made
             }.value
-            Track.event(.lookMade, ["look": lookID(choice), "seconds": Int(Date().timeIntervalSince(began))])
+            Track.win("look", ["look": lookID(choice)])
             return Made(id: asked.id, picture: picture, name: name, look: lookID(choice), data: bytes)
         } catch Backend.Failure.said(let status, let words) where status == 422 {
-            Track.event(.lookRefused, ["look": lookID(choice)])
+            Track.event(.lookRefused, ["kind": "rules", "look": lookID(choice)])
             throw Trouble.refused(words)
         } catch Backend.Failure.said(let status, _) where status == 402 {
             left = 0
-            Track.event(.lookTriesOut)
+            Track.event(.lookRefused, ["kind": "tries", "look": lookID(choice)])
             throw Trouble.noTries
         } catch Backend.Failure.said(let status, _) where status == 428 {
-            Track.event(.lookFailed, ["look": lookID(choice)])
+            Track.event(.lookLeft, ["kind": "new-terms", "look": lookID(choice)])
             agreedVersion = "" // the text changed since: ask again
             await load()
             throw Trouble.refused("We changed how we explain this. Have another look and say yes again.")
