@@ -52,6 +52,7 @@ struct OrdersView: View {
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var gallery: Gallery
+    @EnvironmentObject private var looks: LookStudio
     @State private var asking = false
 
     var body: some View {
@@ -61,6 +62,13 @@ struct SettingsView: View {
                     Button("Forget what I like", role: .destructive) { asking = true }
                 } footer: {
                     Text("Arthouse learns your style from what you open, hang and save. That stays on this phone.")
+                }
+                if looks.hasAgreed {
+                    Section {
+                        Button("Stop sending photos") { looks.takeBackYes() }
+                    } footer: {
+                        Text("You said yes to sending photos to make them into art. After this we ask again first.")
+                    }
                 }
                 Section {
                     if let support = Links.support { Link("Help", destination: support) }

@@ -3,6 +3,12 @@ import SwiftUI
 /// Home: search, genres near the top, the top row first, one picture big on a wall, then their rows.
 struct ShopView: View {
     let openDeck: @MainActor () -> Void
+    @EnvironmentObject private var looks: LookStudio
+    @State private var picking = false
+    @State private var look: String?
+    @State private var start: LookStart?
+    @State private var kept: LookStudio.Kept?
+    @State private var trouble: String?
     @EnvironmentObject private var gallery: Gallery
     @EnvironmentObject private var shop: Shop
     @State private var text = ""
@@ -33,6 +39,17 @@ struct ShopView: View {
         .foregroundStyle(Look.ink)
         .fullScreenCover(item: $opened) { WallScreen(opened: $0) }
         .sheet(isPresented: $rooms) { RoomSheet() }
+        .fullScreenCover(item: $start) { LookFlow(start: $0) }
+        .fullScreenCover(item: $kept) { KeptLookScreen(kept: $0) }
+        .photoPicker(isOn: $picking) { result in
+            switch result {
+            case .success(let picture):
+                Track.event(.photoPicked)
+                start = LookStart(photo: picture, look: look)
+            case .failure(let error): trouble = error.localizedDescription
+            }
+        }
+        .alert(trouble ?? "", isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })) {}
     }
 
     // MARK: On top
@@ -93,7 +110,11 @@ struct ShopView: View {
 
     @ViewBuilder private var rows: some View {
         let all = gallery.browse
-        // The photo styles go here, above the top row, once they are in.
+        LookCards(pick: { look in
+            Track.event(.lookCardTapped, ["look": look])
+            self.look = look
+            picking = true
+        }, openKept: { kept = $0 })
         if let first = all.first { ArtRowView(row: first, show: { show($0) }, openSet: openSet) }
         if !gallery.deck.isOver { deckCard }
         if let hero = gallery.hero {
@@ -130,7 +151,7 @@ struct ShopView: View {
 
     private func heroCard(_ piece: ArtPiece) -> some View {
         VStack(spacing: 0) {
-            Stage(room: gallery.room, prints: [OnWall(piece)], product: .poster(piece.sizes, upTo: 18), lower: -4)
+            Stage(room: gallery.room, prints: [OnWall(piece)], product: shop.shown(piece, upTo: 18), lower: -4)
                 .frame(height: 300)
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
@@ -285,7 +306,7 @@ struct ArtRowView: View {
     /// Every set in a row is as many small posters, so they cost the same.
     private var price: String? {
         guard let first = row.sets?.first, let piece = first.first.flatMap({ gallery.piece($0) }) else { return nil }
-        let product = Product.poster(piece.sizes, upTo: 12)
+        let product = shop.shown(piece, upTo: 12)
         return shop.total(first.map { _ in product }).map { "\(Shop.money($0)) for all \(first.count)" }
     }
 }

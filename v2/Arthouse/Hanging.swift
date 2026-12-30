@@ -32,7 +32,13 @@ struct Subject: Identifiable {
         return nil
     }
 
-    var name: String { art?.title ?? "Your photo" }
+    /// The look it was given, when it is someone's photo made into art.
+    var look: String? {
+        if case .photo(let picture) = source { return picture.look }
+        return nil
+    }
+
+    var name: String { art?.title ?? look.map { "Your photo, \($0.lowercased())" } ?? "Your photo" }
 
     func crop(for size: PrintSize) -> PhotoFit.Crop {
         let (wide, high) = size.inches(landscape: landscape)
@@ -51,7 +57,8 @@ struct Subject: Identifiable {
     func quality(at size: PrintSize) -> PhotoFit.Quality {
         if let art { return art.sizes.contains(size.id) ? .great : .tooSmall }
         let (wide, high) = size.inches(landscape: landscape)
-        return PhotoFit.quality(dpi: PhotoFit.dpi(photoWidth: pixels.width, photoHeight: pixels.height, crop: crop(for: size), inchesWide: wide, inchesHigh: high))
+        let dpi = PhotoFit.dpi(photoWidth: pixels.width, photoHeight: pixels.height, crop: crop(for: size), inchesWide: wide, inchesHigh: high)
+        return look == nil ? PhotoFit.quality(dpi: dpi) : PhotoFit.lookQuality(dpi: dpi)
     }
 }
 

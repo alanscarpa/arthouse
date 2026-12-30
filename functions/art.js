@@ -229,7 +229,7 @@ export function createArt({ db, bucket, limits, points = () => ({}), now = Date.
 
     async all(status) {
       const found = await art.where('status', '==', status).limit(LIST_MOST).get();
-      return found.docs.map((d) => ({ id: d.id, title: d.get('title'), genres: d.get('genres').join(' '), sizes: d.get('sizes') }));
+      return found.docs.map((d) => ({ id: d.id, title: d.get('title'), genres: (d.get('genres') ?? []).join(' '), sizes: d.get('sizes') }));
     },
   };
 }

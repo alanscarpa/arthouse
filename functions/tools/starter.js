@@ -20,8 +20,8 @@ const art = await Promise.all((await readdir(from, { withFileTypes: true })).fil
   checkPiece(piece);
   const files = {};
   for (const [shape, path] of Object.entries(piece.prints)) { const { width, height } = await sharp(join(from, name, path), { limitInputPixels: false }).metadata(); files[shape] = { width, height }; }
-  const look = join(from, name, piece.preview);
-  const view = await sharp(look).resize(1500, 1500, { fit: 'inside' }).jpeg({ quality: 80 }).toBuffer({ resolveWithObject: true });
+  const look = join(from, name, piece.prints['3x4'] ?? piece.preview); // the shape most sizes have
+  const view = await sharp(look).resize(1400, 1400, { fit: 'inside' }).jpeg({ quality: 78, mozjpeg: true }).toBuffer({ resolveWithObject: true });
   await writeFile(join(to, `${piece.id}.jpg`), view.data);
   const landscape = view.info.width > view.info.height;
   return {

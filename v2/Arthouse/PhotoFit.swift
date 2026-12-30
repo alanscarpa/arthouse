@@ -46,6 +46,9 @@ enum PhotoFit {
         return .tooSmall
     }
 
+    /// The same for a picture our server made (LEAST_LOOK_DPI in functions/photo.js). It enlarges these well up to 18 × 24.
+    static func lookQuality(dpi: Int) -> Quality { dpi > 60 ? .good : .tooSmall }
+
     /// The pixel size to print from: everything the photo has, up to `most` on the long side.
     static func scale(cropPixelsWide: Double, cropPixelsHigh: Double, most: Double) -> Double {
         let long = max(cropPixelsWide, cropPixelsHigh)

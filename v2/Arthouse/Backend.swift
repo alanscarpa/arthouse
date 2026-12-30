@@ -12,7 +12,8 @@ enum Backend {
     static let appHeader = "X-Arthouse-App"
 
     private(set) static var isReady = false
-    private(set) static var url = ""
+    private(set) static var base = ""
+    static var url: String { "\(base)/api" }
 
     static func configure() {
         guard !isReady, Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil else { return }
@@ -23,7 +24,7 @@ enum Backend {
         #endif
         FirebaseApp.configure()
         guard let project = FirebaseApp.app()?.options.projectID else { return }
-        url = "https://us-central1-\(project).cloudfunctions.net/api"
+        base = "https://us-central1-\(project).cloudfunctions.net"
         isReady = true
     }
 
@@ -64,8 +65,10 @@ enum Backend {
     }
 
     /// One call to the server. Logs what was asked, what came back and how long it took.
-    static func call(_ method: String, _ path: String, json: [String: Any]? = nil, jpeg: Data? = nil, timeout: TimeInterval = 20) async throws -> Data {
-        guard isReady, let address = URL(string: "\(url)/\(path)") else { throw Failure.notReady }
+    /// `function` is which of the server's functions it goes to: the shop, or the one for photo looks.
+    static func call(_ method: String, _ path: String, function: String = "api", json: [String: Any]? = nil, jpeg: Data? = nil,
+                     extra: [String: String] = [:], timeout: TimeInterval = 20) async throws -> Data {
+        guard isReady, let address = URL(string: "\(base)/\(function)/\(path)") else { throw Failure.notReady }
         let tap = Trace.current ?? LogText.newTapID()
         // An order's number stays out of the step's name, so the same step can be counted.
         let what = "\(method) \(path.split(separator: "/").filter { $0.count != 10 || $0.uppercased() != $0 }.joined(separator: "/"))"
@@ -76,6 +79,7 @@ enum Backend {
         func ms() -> Int { Int(Date().timeIntervalSince(began) * 1000) }
         do {
             for (name, value) in try await headers() { request.setValue(value, forHTTPHeaderField: name) }
+            for (name, value) in extra { request.setValue(value, forHTTPHeaderField: name) }
             request.setValue(tap, forHTTPHeaderField: tapHeader)
             request.setValue(PhoneLog.app, forHTTPHeaderField: appHeader)
             if let json {
@@ -126,6 +130,11 @@ enum Track {
         case deckDone = "deck_done"
         case checkoutOpened = "checkout_opened"
         case ordered = "print_ordered"
+        case lookCardTapped = "look_card_tapped"
+        case lookAsked = "look_asked"
+        case lookMade = "look_made"
+        case lookRefused = "look_refused"
+        case lookTriesOut = "look_tries_out"
     }
 
     static func event(_ event: Event, _ facts: [String: Any] = [:]) {

@@ -93,6 +93,12 @@ final class Shop: ObservableObject {
         return sold.enumerated().sorted { ($0.element.price, $0.offset) < ($1.element.price, $1.offset) }.map(\.element.product)
     }
 
+    /// How a piece hangs before anyone picks a size: a poster, the biggest that is sold up to this wide.
+    func shown(_ piece: ArtPiece, upTo width: Double) -> Product {
+        let sold = piece.sizes.filter { id in PrintSize.with(id: id).map { price(Product(size: $0)) != nil } ?? false }
+        return .poster(sold.isEmpty ? piece.sizes : sold, upTo: width)
+    }
+
     /// The second cheapest: big enough to fill a wall.
     func usual(_ hanging: Hanging) -> Product? {
         let all = choices(hanging)
@@ -131,9 +137,8 @@ final class Shop: ObservableObject {
         func size(_ id: String, _ price: Int, _ more: Int) -> Catalog.Size { Catalog.Size(id: id, price: price, more: more) }
         isPractice = true
         catalog = Catalog(buying: true, test: true, kinds: [
-            Catalog.Kind(id: "poster", about: "", sizes: [size("12x16", 3000, 1000), size("12x18", 3000, 1000), size("16x24", 4000, 3000), size("18x24", 4000, 3000)]),
-            Catalog.Kind(id: "canvas", about: "", sizes: [size("12x16", 5000, 4000), size("12x18", 5000, 4000)]),
-            Catalog.Kind(id: "framed", about: "", sizes: [size("12x16", 6000, 5000), size("12x18", 6000, 5000)]),
+            Catalog.Kind(id: "poster", about: "", sizes: [size("12x16", 3000, 1000), size("18x24", 4000, 3000)]),
+            Catalog.Kind(id: "framed", about: "", sizes: [size("12x16", 6000, 5000)]),
         ])
         #endif
     }
@@ -154,6 +159,7 @@ final class Shop: ObservableObject {
             var want: [String: Any] = ["kind": product.kind.id, "size": product.size.id]
             if product.kind == .framed { want["frame"] = product.frame.id }
             if let art = subject.art { want["art"] = art.id } else { want["landscape"] = subject.landscape }
+            if subject.look != nil { want["look"] = true }
             return want
         }
         // The server makes the print files of our own art in this call, which takes it a while.

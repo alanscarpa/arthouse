@@ -19,6 +19,9 @@ before(async () => {
     await setDoc(doc(admin.firestore(), 'art/nope-abc123'), { status: 'waiting' });
     for (const file of ['view', 'thumb', 'print-3x4']) await uploadBytes(ref(admin.storage(), `art/nope-abc123/${file}.jpg`), new Uint8Array([1]), { contentType: 'image/jpeg' });
     await uploadBytes(ref(admin.storage(), 'orders/ABCDEFGHJK/print-0.jpg'), new Uint8Array([1]), { contentType: 'image/jpeg' });
+    for (const path of ['looks/ABCDEFGHJK/made.jpg', 'look-menu/dog.jpg']) await uploadBytes(ref(admin.storage(), path), new Uint8Array([1]), { contentType: 'image/jpeg' });
+    await setDoc(doc(admin.firestore(), 'settings/looks'), { menu: '{}' });
+    await setDoc(doc(admin.firestore(), 'tries/ann'), { used: 3 });
   });
 });
 after(() => env.cleanup());
@@ -33,7 +36,7 @@ const people = () => ({
 for (const who of ['owner', 'stranger', 'guest', 'nobody']) {
   test(`${who}: no order or counter can be read, listed, changed or deleted`, async () => {
     const db = people()[who].firestore();
-    for (const path of ['orders/ABCDEFGHJK', 'usage/ann_2026-12-30', 'art/nope-abc123', 'taste/2026-12-30', 'anything/else']) {
+    for (const path of ['orders/ABCDEFGHJK', 'usage/ann_2026-12-30', 'art/nope-abc123', 'taste/2026-12-30', 'settings/looks', 'tries/ann', 'looks/ABCDEFGHJK', 'anything/else']) {
       await assertFails(getDoc(doc(db, path)));
       await assertFails(setDoc(doc(db, path), { price: 1 }));
       await assertFails(deleteDoc(doc(db, path)));
@@ -53,5 +56,15 @@ for (const who of ['owner', 'stranger', 'guest', 'nobody']) {
     await assertFails(uploadBytes(ref(files, 'art/nope-abc123/view.jpg'), new Uint8Array([1]), { contentType: 'image/jpeg' }));
     await assertSucceeds(getBytes(ref(files, 'art/nope-abc123/view.jpg')));
     await assertSucceeds(getBytes(ref(files, 'art/nope-abc123/thumb.jpg')));
+  });
+}
+
+for (const who of ['owner', 'stranger', 'guest', 'nobody']) {
+  test(`${who}: sees our samples for the photo looks, never a picture someone made`, async () => {
+    const files = people()[who].storage();
+    await assertSucceeds(getBytes(ref(files, 'look-menu/dog.jpg')));
+    await assertFails(getBytes(ref(files, 'looks/ABCDEFGHJK/made.jpg')));
+    await assertFails(listAll(ref(files, 'looks')));
+    await assertFails(uploadBytes(ref(files, 'look-menu/dog.jpg'), new Uint8Array([2]), { contentType: 'image/jpeg' }));
   });
 }

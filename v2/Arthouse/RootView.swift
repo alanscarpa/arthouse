@@ -5,7 +5,19 @@ struct RootView: View {
     enum Tab: Hashable { case shop, deck, saved, photo }
 
     @EnvironmentObject private var gallery: Gallery
+    @EnvironmentObject private var looks: LookStudio
     @State private var tab = Tab.shop
+    @State private var start: LookStart?
+
+    /// A photo look that ended while they were shopping.
+    private var news: String? {
+        guard !looks.isWatched, let job = looks.job else { return nil }
+        switch job.state {
+        case .making: return nil
+        case .done: return "Your pic is ready"
+        case .failed: return "Your pic didn’t work out"
+        }
+    }
 
     var body: some View {
         if gallery.started {
@@ -15,6 +27,26 @@ struct RootView: View {
                 SavedView().tabItem { Label("Saved", systemImage: "heart.fill") }.tag(Tab.saved)
                 YourPicView().tabItem { Label("Your pic", systemImage: "photo.fill") }.tag(Tab.photo)
             }
+            .overlay(alignment: .bottom) {
+                if let news, let job = looks.job {
+                    Button { start = LookStart(photo: job.photo) } label: {
+                        HStack(spacing: 12) {
+                            Image(decorative: job.photo.shown, scale: 1).resizable().scaledToFill().frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 9))
+                            Text(news).font(.gabarito(18, .extraBold))
+                            Spacer()
+                            Text("Look").font(.gabarito(17, .extraBold))
+                        }
+                        .padding(10)
+                        .padding(.trailing, 8)
+                        .background(Look.button, in: .rect(cornerRadius: Look.corner))
+                        .foregroundStyle(Look.onButton)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, Look.side)
+                    .padding(.bottom, 62)
+                }
+            }
+            .fullScreenCover(item: $start) { LookFlow(start: $0) }
         } else {
             PickView(engine: gallery.engine).id(gallery.art.map(\.id)) // starts over when the server's art comes in
         }

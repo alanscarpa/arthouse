@@ -42,8 +42,7 @@ struct WallScreen: View {
 
     /// What the price on the wall is for: a poster in the size most people take.
     private func shownAs(_ piece: ArtPiece) -> Product {
-        let sold = piece.sizes.filter { id in PrintSize.with(id: id).map { shop.price(Product(size: $0)) != nil } ?? false }
-        return .poster(sold.isEmpty ? piece.sizes : sold, upTo: isSet ? 12 : 18)
+        shop.shown(piece, upTo: isSet ? 12 : 18)
     }
 
     var body: some View {

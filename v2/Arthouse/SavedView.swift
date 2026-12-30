@@ -10,6 +10,8 @@ struct SavedView: View {
     @EnvironmentObject private var shop: Shop
     @State private var opened: Opened?
     @State private var sheet: Sheet?
+    @State private var kept: LookStudio.Kept?
+    @EnvironmentObject private var looks: LookStudio
 
     var body: some View {
         ScrollView {
@@ -21,7 +23,8 @@ struct SavedView: View {
                     Button("Settings", systemImage: "gearshape.fill") { sheet = .settings }.labelStyle(.iconOnly).buttonStyle(Pill())
                 }
                 .padding(.horizontal, Look.side)
-                if gallery.savedPieces.isEmpty {
+                if !looks.kept.isEmpty { mine }
+                if gallery.savedPieces.isEmpty, looks.kept.isEmpty {
                     Text("Nothing yet. Tap the heart on anything you’d hang.").font(.gabarito(17)).foregroundStyle(Look.quiet).padding(.horizontal, Look.side)
                 }
                 ArtGrid(art: gallery.savedPieces) { piece in opened = Opened(art: [piece] + gallery.savedPieces.filter { $0.id != piece.id }) }
@@ -31,6 +34,7 @@ struct SavedView: View {
         .background(Look.page)
         .foregroundStyle(Look.ink)
         .fullScreenCover(item: $opened) { WallScreen(opened: $0) }
+        .fullScreenCover(item: $kept) { KeptLookScreen(kept: $0) }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .orders: OrdersView()
@@ -38,12 +42,34 @@ struct SavedView: View {
             }
         }
     }
+
+    /// What they made from their own photos, on top.
+    private var mine: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(looks.kept) { one in
+                    Button { kept = one } label: {
+                        VStack(alignment: .leading, spacing: 7) {
+                            AsyncImage(url: one.after) { $0.resizable().scaledToFill() } placeholder: { Look.field }.frame(width: 143, height: 190).clipped()
+                            Text("Your photo, \(one.name.lowercased())").font(.gabarito(16, .bold)).lineLimit(1)
+                        }
+                        .frame(width: 143)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, Look.side)
+        }
+    }
 }
 
 /// Their own photo on the wall, and as a print. Never asks whose photo it is.
 struct YourPicView: View {
     @EnvironmentObject private var gallery: Gallery
+    @EnvironmentObject private var looks: LookStudio
     @State private var picking = false
+    @State private var start: LookStart?
     @State private var ready: WallScreen.Ready?
     @State private var trouble: String?
 
@@ -72,15 +98,16 @@ struct YourPicView: View {
             .foregroundStyle(Look.ink)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $ready) { ready in
-                // Restyling a photo goes in here, before the wall and the order: `Hanging.swap`.
                 BuyView(hanging: ready.hanging, close: { self.ready = nil }).toolbar(.hidden, for: .tabBar)
             }
         }
+        .fullScreenCover(item: $start) { LookFlow(start: $0) }
         .photoPicker(isOn: $picking) { result in
             switch result {
             case .success(let picture):
                 Track.event(.photoPicked)
-                ready = WallScreen.Ready(hanging: Hanging([Subject(source: .photo(picture))], product: Product(size: PrintSize.with(id: "18x24") ?? Product().size)))
+                // With the photo looks on, they choose first. Without: straight to the wall and the sizes.
+                if looks.isOn { start = LookStart(photo: picture) } else { ready = WallScreen.Ready(hanging: Hanging([Subject(source: .photo(picture))], product: Product(size: PrintSize.with(id: "18x24") ?? Product().size))) }
             case .failure(let error): trouble = error.localizedDescription
             }
         }

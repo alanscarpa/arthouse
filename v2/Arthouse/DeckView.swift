@@ -49,7 +49,7 @@ struct DeckView: View {
             .padding(.horizontal, Look.side)
             .padding(.vertical, 12)
 
-            Stage(room: gallery.room, prints: [OnWall(piece)], product: .poster(piece.sizes, upTo: 18), lower: 4, drag: drag)
+            Stage(room: gallery.room, prints: [OnWall(piece)], product: shop.shown(piece, upTo: 18), lower: 4, drag: drag)
                 .overlay(alignment: .top) { stamp }
                 .overlay(alignment: .bottom) {
                     Text(piece.title).font(.gabarito(17, .extraBold)).padding(.horizontal, 13).padding(.vertical, 9)
@@ -142,7 +142,7 @@ struct DeckView: View {
     }
 
     private func topSet(_ three: [ArtPiece]) -> some View {
-        let product = Product.poster(three[0].sizes, upTo: 12)
+        let product = shop.shown(three[0], upTo: 12)
         return Button { opened = Opened(art: three, isSet: true) } label: {
             VStack(spacing: 0) {
                 Stage(room: gallery.room, prints: three.map { OnWall($0) }, product: product).frame(height: 280)

@@ -74,6 +74,32 @@ Stripe's webhook goes to `…/api/hooks/stripe` with `checkout.session.completed
 
 A piece is a folder with `piece.json` and one print file for each shape it comes in. The top of `functions/tools/art.js` says how to check, add, approve and pick pieces and how to set the rows. New pieces wait until someone approves them. "Most hung" and "Top sellers" count only which piece and which day, never who, and test orders never count. One phone can add at most 40 batches a day, so "Most hung" can be nudged but not flooded.
 
+### Photo looks
+
+Someone's own photo, made into art by an AI, then hung and printed like any other picture. Off until it is switched on.
+
+- **Server:** `looks.js` runs it, `look-check.js` says no, `look-maker.js` is the only file that knows the AI company, `look-menu.js` reads the menu, `device.js` ties free tries to one iPhone. They run as a function of their own, `looks`, because only that one may use the AI key.
+- **The menu** (looks, prompts, the text people agree to, blocked words, the cards on the home screen) is not in this repo. `tools/looks.js` checks it and puts it live.
+- **App:** `LookStudio.swift` talks to the server, `LookView.swift` has the screens and the cards.
+- **What prints is what they saw.** The picture is made once. An order enlarges that same picture and compares the two before it is kept; nothing is made anew.
+- **The photo** is never stored. The finished picture goes after a day, a reported one after a week.
+
+In the app nothing of it shows until the menu says it is on: no cards on home, and "Your pic" goes straight to the sizes.
+
+To switch it on: set the secrets `OPENAI_KEY` and `DEVICE_KEY`, take the `//` off the last line of `functions/index.js`, put a menu live, deploy.
+
+| Setting | Starts as | What it does |
+|---|---|---|
+| `LOOKS` | `off` | `off`, `pretend` (free stand-in, refused while selling is live) or `openai` |
+| `LOOK_MODEL`, `LOOK_QUALITY`, `LOOK_CHECK_MODEL` | | Which model makes them, how finely, and which one checks |
+| `LOOK_KIDS` | `no` | `ready` allows photos with kids, with the ready looks only. Only once the AI company keeps no photos |
+| `LOOKS_FREE`, `LOOKS_PER_ORDER` | 3, 10 | Tries for everyone, and more for each paid order |
+| `LOOKS_PER_DAY` | 100 | Everyone together. This is the spending cap: at 80% and at the end it logs an error with `alert: looks-cap` |
+| `LOOK_ASKS_PER_PERSON`, `LOOK_REFUSALS_PER_PERSON` | 20, 6 | Daily limits per person |
+| `DEVICE_KEY_ID` | | Apple's DeviceCheck key. Empty: free tries follow the guest account only |
+
+A reported picture logs an error with `alert: look-reported`. Someone has to look at it within the week. Both alerts need a log alert in Cloud Monitoring on `jsonPayload.alert`.
+
 ## Tests
 
 ```sh
@@ -81,7 +107,7 @@ cd functions && npm ci && cd ../rules-test && npm ci && cd ..
 firebase emulators:exec --project demo-arthouse --only firestore,storage "npm --prefix functions test && node --test rules-test/rules.test.js"
 ```
 
-Stripe, the printer and the file store are stand-ins; the database is the real emulator. 54 server tests and 8 rules tests pass (2026-12-30).
+Stripe, the printer and the file store are stand-ins; the database is the real emulator. 78 server tests and 12 rules tests pass (2026-12-30). firebase-tools 16 needs Java 25; version 15 runs on 21.
 
 ## Logs
 
@@ -119,4 +145,10 @@ Checked 2026-12-30, before the first deploy. Version 2.0.0, nothing is live.
 | Lockfile committed, no known high holes | Pass: `npm audit` finds 0 |
 | Photos have their location removed | Pass, tested on the server. Drawn fresh on the phone too |
 | Photos and addresses have an end date | 30 and 180 days after payment, unpaid photos after a day. Tested |
+| Photo looks: tries, daily cap and refusals counted on the server, one over is refused | Pass, tested, also two calls at once |
+| Photo looks: someone else's picture | Pass, tested: 404. The file itself is closed by the rules |
+| Photo looks: nothing is sent without a yes to the current text; photo not stored; no location in it | Pass, tested |
+| Photo looks: a check that fails or answers in part stops the picture | Pass, tested |
+| Photo looks: tried with the real AI company | **Not checked**, needs a key |
+| Photo looks: a spending limit at the AI company | **Not checked**, needs its console |
 | App Attest is on for the app ID | **Not checked**, needs Apple's developer site |

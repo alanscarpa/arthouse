@@ -139,14 +139,14 @@ struct ArtSearch {
     cat cats kitty kitten=cat; dogs puppy=dog; remixed warhol=remix; pets pet animal=animals; joke meme memes hilarious silly=funny; quote quotes text saying typography=words;
     shapes modern geometric=abstract; japanese anime tokyo=japan; museum classic classics painting paintings bangers=famous;
     floral flower botanical=flowers; plants=plant; vintage seventies 70s groovy=retro; galaxy planet stars moon astronaut=space;
-    cooking foodie=food; mountains=mountain; landscape landscapes outdoors=nature; minimalist simple=minimal; calm relaxing cozy peaceful=chill;
+    food cooking foodie=snacks; mountains=mountain; landscape landscapes outdoors=nature; minimalist simple=minimal; calm relaxing cozy peaceful=chill;
     bright bold colorful colourful=loud; trippy=weird; dark=moody; vinyl record party=music; grey gray monochrome=black; cream=beige;
     toilet=bathroom; college=dorm; lounge couch=living; desk=office; entryway=hallway; sleep sleepy nap=tired; clothes=laundry
     """)
 
     /// Things we may not have, and the closest we do.
     private static let close: [String: String] = table("""
-    bird birds cow frog=animals; car cars movie movies=retro; beer wine coffee pizza taco=food;
+    bird birds cow frog=animals; car cars movie movies=retro; beer wine coffee pizza taco=snacks;
     mushroom mushrooms=nature; sports football basketball soccer=loud
     """)
 

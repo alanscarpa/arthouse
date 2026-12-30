@@ -21,6 +21,8 @@ check(near(wide.width, 0.5) && near(wide.x, 0.5) && wide.height == 1, "the focus
 check(PhotoFit.dpi(photoWidth: 1200, photoHeight: 1600, crop: tall, inchesWide: 12, inchesHigh: 16) == 100, "dots per inch")
 check(PhotoFit.quality(dpi: 85) == .tooSmall && PhotoFit.quality(dpi: 86) == .soft && PhotoFit.quality(dpi: 200) == .great, "quality steps")
 
+check(PhotoFit.lookQuality(dpi: 66) == .good && PhotoFit.lookQuality(dpi: 60) == .tooSmall, "a made picture prints up to 18 x 24")
+
 // Pictures in a row.
 let middles = SetLayout.middles(widths: [10, 20, 10], gap: 2)
 check(middles == [-17, 0, 17], "three in a row: \(middles)")
@@ -29,14 +31,12 @@ check(SetLayout.middles(widths: [8], gap: 2) == [0] && SetLayout.middles(widths:
 // Products.
 check(Product.poster(["12x18", "16x24", "24x36"], upTo: 18).size.id == "16x24" && Product.poster(["24x36"], upTo: 12).size.id == "24x36", "a poster that fits")
 
-// The art that comes with the app. The numbers come from the tappable version's own code, run on the same art.
+// Sorting, on 17 pieces that never change. The numbers come from the design's own code, run on the same art.
 let file = URL(fileURLWithPath: CommandLine.arguments[1])
 let list = try! JSONDecoder().decode(ArtList.self, from: Data(contentsOf: file))
 let engine = ArtEngine(list.art)
 func of(_ id: String) -> ArtPiece { engine.by[id]! }
 func ids(_ art: [ArtPiece]) -> [String] { art.map(\.id) }
-check(list.art.count == 17 && list.rows.first?.id == "our-picks", "all there")
-check(list.rows.allSatisfy { row in (row.pieces + (row.sets ?? []).flatMap { $0 }).allSatisfy { engine.by[$0] != nil } }, "rows only name art we have")
 
 check(near(engine.alike(of("bruh"), of("nope")), 0.725924) && near(engine.alike(of("no-cat"), of("long-day")), 0.414897) && near(engine.alike(of("detour"), of("wave-ink")), 0.235852), "how alike")
 check(ids(engine.moreLike(of("no-cat"))) == ["horse-2-of-2", "5-mins-away", "long-day", "nope", "just-friends", "the-big-light", "bruh", "spacious", "the-chair", "quarter-turns", "checkered-ball", "wave-loud", "scream-ink", "wave-ink", "detour", "scream-loud"], "more like this")
@@ -131,6 +131,18 @@ check(pick.shown == ["checkered-ball", "wave-loud", "the-big-light", "long-day",
 pick.tap("bruh")
 pick.tap("nope")
 check(pick.picked == ["wave-loud", "scream-loud", "bruh", "nope"] && pick.taste.likes == ["nope", "bruh", "scream-loud", "wave-loud"], "more than three is fine")
+
+// The art that comes with the app.
+let starter = try! JSONDecoder().decode(ArtList.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2])))
+let there = Set(starter.art.map(\.id))
+let folder = URL(fileURLWithPath: CommandLine.arguments[2]).deletingLastPathComponent()
+check(there.count == starter.art.count && starter.art.count >= 30 && starter.rows.first?.id == "our-picks", "the starter art")
+check(starter.art.allSatisfy { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0.view).path) }, "every picture is in the app")
+check(starter.rows.allSatisfy { row in (row.pieces + (row.sets ?? []).flatMap { $0 }).allSatisfy { there.contains($0) } }, "rows only name art we have")
+check(starter.art.allSatisfy { $0.sizes.contains("12x16") && $0.sizes.contains("18x24") }, "all in the sizes we sell")
+let genres = Set(starter.art.flatMap(\.genres))
+check(genres.isSubset(of: Set(Genre.all.map(\.id))), "genres with a tab: \(genres)")
+check(PickThree(ArtEngine(starter.art)).shown.count == 9, "nine to tap")
 
 print(failed == 0 ? "All good" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

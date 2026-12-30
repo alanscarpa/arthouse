@@ -105,3 +105,7 @@ export const sweep = onSchedule(
     }
   },
 );
+
+// Photo looks: people's own photos made into art. Their functions need two more keys, and a deploy
+// fails while a key is missing, so this line stays off until both are set (README, "Photo looks").
+// export * from './looks-index.js';

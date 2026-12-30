@@ -6,8 +6,11 @@ struct BuyView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var gallery: Gallery
     @EnvironmentObject private var shop: Shop
+    @EnvironmentObject private var looks: LookStudio
     @ObservedObject var hanging: Hanging
     let close: @MainActor () -> Void
+    /// When this is a photo made into art.
+    var look: LookResult?
     @State private var paying: Paying?
     /// The order on the payment page, until we know how it ended.
     @State private var order: String?
@@ -18,6 +21,8 @@ struct BuyView: View {
     @State private var camera = false
     @State private var focus: (x: Double, y: Double)?
     @State private var more: Opened?
+    @State private var showsBefore = false
+    @State private var thanked = false
 
     private struct Paying: Identifiable {
         let id: String
@@ -31,7 +36,10 @@ struct BuyView: View {
 
     private var art: ArtPiece? { hanging.isSet ? nil : hanging.subjects.first?.art }
     private var total: Int? { shop.total(hanging) }
-    private var prints: [OnWall] { hanging.subjects.map { OnWall($0, size: hanging.product.size) } }
+    private var prints: [OnWall] {
+        if showsBefore, let look { return [OnWall(look.before, size: hanging.product.size)] }
+        return hanging.subjects.map { OnWall($0, size: hanging.product.size) }
+    }
 
     var body: some View {
         ScrollView {
@@ -39,7 +47,8 @@ struct BuyView: View {
                 Stage(room: gallery.room, prints: prints, product: hanging.product, lower: 14)
                     .frame(height: 340)
                     .contentShape(.rect)
-                    .gesture(art == nil && !hanging.isSet ? slide : nil)
+                    .gesture(art == nil && !hanging.isSet && !showsBefore ? slide : nil)
+                    .overlay(alignment: .bottomLeading) { if let look { before(look) } }
                 panel
                 if let art {
                     let like = gallery.engine.moreLike(art).filter { !gallery.engine.blocked(gallery.taste, $0) }.prefix(8)
@@ -101,6 +110,7 @@ struct BuyView: View {
             if let soft { Text(soft).font(.gabarito(16, .bold)).foregroundStyle(Look.onOrange).padding(.horizontal, 12).padding(.vertical, 9).background(Look.orange, in: .rect(cornerRadius: 12)).padding(.top, 10) }
             SizePicker(hanging: hanging) { if let art { gallery.note(.sized, art) } }.padding(.top, 16)
             if hanging.product.kind == .framed { frames.padding(.top, 14) }
+            if let look { again(look).padding(.top, 14) }
             HStack(spacing: 8) {
                 AskButton(prints: prints, name: hanging.isSet ? "This set" : hanging.name, product: hanging.product) { IconLabel(icon: "bubble.left.fill", words: "Ask the roommate") }
                     .buttonStyle(BigButton(kind: .tile))
@@ -124,6 +134,48 @@ struct BuyView: View {
     private var heading: String {
         guard hanging.isSet else { return hanging.name }
         return "\(hanging.name): \(hanging.subjects.map { $0.name }.joined(separator: ", "))"
+    }
+
+    /// Tap to go back and forth.
+    private func before(_ look: LookResult) -> some View {
+        Button { withAnimation(.easeInOut(duration: 0.2)) { showsBefore.toggle() } } label: {
+            VStack(spacing: 0) {
+                if let other = showsBefore ? hanging.subjects.first : look.before {
+                    Image(decorative: other.image(for: hanging.product.size), scale: 1).resizable().scaledToFill().frame(width: 66, height: 72).clipped()
+                }
+                Text(showsBefore ? "After" : "Before").font(.gabarito(14, .extraBold)).frame(width: 66, height: 26)
+            }
+            .background(Look.page).foregroundStyle(Look.ink)
+            .clipShape(.rect(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .padding(12)
+    }
+
+    private func again(_ look: LookResult) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Button("Try another look") { dismiss() }.buttonStyle(BigButton(kind: .tile))
+                Tries()
+            }
+            Menu {
+                Button("It doesn’t look like them") { report(look, "not-me") }
+                Button("Something’s wrong with it") { report(look, "wrong") }
+                Button("It’s offensive") { report(look, "offensive") }
+                Button("Throw it away", role: .destructive) {
+                    Task { await looks.delete(look.made) }
+                    dismiss()
+                }
+            } label: {
+                Text("Something off?").font(.gabarito(16, .bold)).foregroundStyle(Look.quietOnPanel).frame(minHeight: 44)
+            }
+        }
+        .alert("Thanks. A person will look at it.", isPresented: $thanked) {}
+    }
+
+    private func report(_ look: LookResult, _ why: String) {
+        thanked = true
+        Task { await looks.report(look.made, why: why) }
     }
 
     private var hangs: String {
@@ -213,8 +265,12 @@ struct BuyView: View {
                 return
             }
             if order.isOver {
+                order = nil
                 paying = nil
-                trouble = "That payment page ran out of time. Nothing was charged. Tap Buy to try again."
+                Task { // its own, since this one ends with the sheet
+                    try? await Task.sleep(for: .seconds(0.5))
+                    trouble = "That payment page ran out of time. Nothing was charged. Tap Buy to try again."
+                }
                 return
             }
         }
@@ -233,6 +289,7 @@ struct BuyView: View {
         Track.event(.ordered, ["count": hanging.subjects.count])
         paying = nil
         practising = false
+        Task { await looks.load() } // a print brings more tries
         Task {
             try? await Task.sleep(for: .seconds(0.5)) // the sheet goes first
             done = Done(test: test)

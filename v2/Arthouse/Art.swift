@@ -84,7 +84,7 @@ struct Genre: Identifiable, Equatable {
     let name: String
 
     static let all = [
-        ("funny", "Funny"), ("abstract", "Abstract"), ("words", "Words"), ("animals", "Cats & co"), ("food", "Snacks"),
+        ("funny", "Funny"), ("abstract", "Abstract"), ("words", "Words"), ("animals", "Cats & co"), ("snacks", "Snacks"),
         ("japan", "Japan"), ("nature", "Outside"), ("retro", "Retro"), ("flowers", "Flowers"), ("remix", "Remixes"), ("famous", "Old bangers"),
         ("space", "Space"), ("music", "Music"), ("minimal", "Minimal"),
     ].map { Genre(id: $0.0, name: $0.1) }

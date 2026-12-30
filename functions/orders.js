@@ -17,7 +17,7 @@ import { randomBytes } from 'node:crypto';
 import { HttpError } from './errors.js';
 import { log, why } from './log.js';
 import { sizeOf, kindOf, productOf, pricesOf, title, CURRENCY, COUNTRIES } from './catalog.js';
-import { printFile } from './photo.js';
+import { printFile, farApart, SAME_PICTURE, LEAST_LOOK_DPI } from './photo.js';
 import { ART_SLACK } from './art.js';
 import { PrintRefused } from './printer.js';
 
@@ -80,7 +80,7 @@ export function createOrders({ db, bucket, stripe, printer, art, live, prices, u
     const o = doc.data();
     return {
       id: doc.id, status: o.status, price: o.price, currency: CURRENCY, test: !o.live,
-      items: o.items.map(({ kind, size, frame, landscape, price, art: piece, photo }) => ({ kind, size, frame, landscape, price, art: piece, dpi: photo?.dpi ?? null })),
+      items: o.items.map(({ kind, size, frame, landscape, price, art: piece, photo, look }) => ({ kind, size, frame, landscape, price, art: piece, look: look ?? false, dpi: photo?.dpi ?? null })),
       tracking: o.print?.tracking ?? null, paidAt: o.paidAt?.toMillis?.() ?? null,
     };
   }
@@ -89,18 +89,23 @@ export function createOrders({ db, bucket, stripe, printer, art, live, prices, u
 
   /** Makes the file to print and keeps it with the order. */
   async function keep(id, n, item, bytes, options) {
-    const file = await printFile(bytes, sizeOf(item.size), item.landscape, options);
+    const file = await printFile(bytes, sizeOf(item.size), item.landscape, { ...options, ...(item.look ? { least: LEAST_LOOK_DPI } : {}) });
+    // What someone hung is what we print. This can only fail if the step that enlarges it is changed.
+    if (item.look && await farApart(bytes, file.bytes) > SAME_PICTURE) throw new HttpError(500, 'Something went wrong on our side', { detail: 'the print file is not the picture that was sent' });
     await bucket.file(photoPath(id, n)).save(file.bytes, { resumable: false, contentType: 'image/jpeg', metadata: { cacheControl: 'private, no-store' } });
     return { width: file.width, height: file.height, dpi: file.dpi };
   }
 
-  /** One thing someone wants: `{kind, size, frame}` with `art`, the ID of a piece, or `landscape` for their own photo. */
+  /**
+   * One thing someone wants: `{kind, size, frame}` with `art`, the ID of a piece, or `landscape` for
+   * their own photo. `look: true` says looks.js made the picture: it may be enlarged further.
+   */
   function wanted(want) {
     const product = productOf(want);
     const own = want?.art == null;
-    if (!product || (own ? typeof want.landscape !== 'boolean' : typeof want.art !== 'string' || want.art === '')) throw new HttpError(400, 'Pick a size and a frame.');
+    if (!product || (own ? typeof want.landscape !== 'boolean' : typeof want.art !== 'string' || want.art === '') || ![undefined, own].includes(want.look)) throw new HttpError(400, 'Pick a size and a frame.');
     if (!prices.has(`${product.kind}:${product.size}`) || !printer.makes(product)) throw new HttpError(400, 'We don’t sell that size right now.');
-    return { ...product, artId: own ? null : want.art, landscape: own ? want.landscape : null };
+    return { ...product, artId: own ? null : want.art, landscape: own ? want.landscape : null, ...(want.look ? { look: true } : {}) };
   }
 
   return {

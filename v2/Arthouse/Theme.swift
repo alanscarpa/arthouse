@@ -36,7 +36,7 @@ enum Look {
         case "abstract": return (blue, white)
         case "words": return (pair(0xFFD84A, 0xFFD84A), dark)
         case "animals", "flowers": return (pair(0xFFB3D9, 0xFFB3D9), dark)
-        case "food": return (green, white)
+        case "snacks": return (green, white)
         case "nature": return (pair(0x8ED1FF, 0x8ED1FF), dark)
         case "retro": return (pair(0xFF9A3D, 0xFF9A3D), dark)
         case "famous": return (pair(0x7A4BE0, 0x7A4BE0), white)
