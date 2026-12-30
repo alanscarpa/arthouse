@@ -19,7 +19,7 @@ struct Room: Codable, Equatable {
         switch kind {
         case .dorm: return "Dorm"
         case .living: return "First apartment"
-        case .kitchen: return "Kitchen"
+        case .kitchen: return "Home" // Alan's word for it; stored as "kitchen"
         case .own: return "Your room"
         }
     }
@@ -29,7 +29,7 @@ struct Room: Codable, Equatable {
         switch kind {
         case .dorm: return "Looks good over that desk"
         case .living: return "Looks good with that couch"
-        case .kitchen: return "Goes with the lemons"
+        case .kitchen: return "Looks good at home"
         case .own: return "Matches your room"
         }
     }

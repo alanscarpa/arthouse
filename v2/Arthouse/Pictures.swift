@@ -34,6 +34,19 @@ enum Pictures {
         return image
     }
 
+    /// Sharp enough to zoom into. Not kept: it is big, and only looked at now and then.
+    static func big(_ piece: ArtPiece) async throws -> UIImage {
+        guard let place = piece.big, let url = ArtPiece.address(place) else { return try await load(piece.view) }
+        let data: Data
+        if url.isFileURL {
+            data = try await Task.detached { try Data(contentsOf: url) }.value
+        } else {
+            data = try await URLSession.shared.data(from: url).0
+        }
+        guard let image = await UIImage(data: data)?.byPreparingForDisplay() else { throw Failure.notLoaded }
+        return image
+    }
+
     private static func keep(_ image: UIImage, _ place: String) {
         kept.setObject(image, forKey: place as NSString, cost: Int(image.size.width * image.scale * image.size.height * image.scale * 4))
     }

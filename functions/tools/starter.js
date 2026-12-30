@@ -23,11 +23,12 @@ const art = await Promise.all((await readdir(from, { withFileTypes: true })).fil
   const look = join(from, name, piece.prints['3x4'] ?? piece.preview); // the shape most sizes have
   const view = await sharp(look).resize(1400, 1400, { fit: 'inside' }).jpeg({ quality: 78, mozjpeg: true }).toBuffer({ resolveWithObject: true });
   await writeFile(join(to, `${piece.id}.jpg`), view.data);
+  await sharp(look, { limitInputPixels: false }).resize(2400, 2400, { fit: 'inside' }).jpeg({ quality: 70, mozjpeg: true }).toFile(join(to, `${piece.id}-big.jpg`)); // full screen
   const landscape = view.info.width > view.info.height;
   return {
     id: piece.id, title: piece.title, genres: piece.genres, mood: piece.mood, tags: piece.tags, rooms: piece.rooms, source: piece.source,
     colors: await colorsOf(await readFile(look)), credit: piece.credit ?? null, pick: piece.pick === true, landscape, sizes: sizesFor(files, landscape),
-    width: view.info.width, height: view.info.height, view: `${piece.id}.jpg`, thumb: `${piece.id}.jpg`, addedAt: Date.parse('2026-12-30'), week: 0,
+    width: view.info.width, height: view.info.height, view: `${piece.id}.jpg`, thumb: `${piece.id}.jpg`, big: `${piece.id}-big.jpg`, addedAt: Date.parse('2026-12-30'), week: 0,
   };
 }));
 art.sort((a, b) => (a.id < b.id ? -1 : 1));

@@ -2,7 +2,7 @@
 //
 // One piece is a document in `art` and a few files in `art/{id}/`:
 //   print-3x4.jpg, print-4x5.jpg, print-2x3.jpg   what gets printed, one for each shape it comes in. Closed.
-//   view.jpg, thumb.jpg                           what the app shows. Open to read (storage.rules).
+//   view.jpg, thumb.jpg, big.jpg                  what the app shows. Open to read (storage.rules).
 // New pieces start as "waiting" and only show in the app once they are approved (tools/art.js).
 
 import { randomBytes } from 'node:crypto';
@@ -116,7 +116,7 @@ export function createArt({ db, bucket, limits, points = () => ({}), now = Date.
         return {
           id: d.id, title: p.title, genres: p.genres, mood: p.mood, tags: p.tags, rooms: p.rooms, source: p.source, colors: p.colors, credit: p.credit ?? null, pick: p.pick === true,
           landscape: p.landscape, sizes: p.sizes, width: p.view.width, height: p.view.height,
-          view: link(d.id, 'view.jpg'), thumb: link(d.id, 'thumb.jpg'),
+          view: link(d.id, 'view.jpg'), thumb: link(d.id, 'thumb.jpg'), big: link(d.id, 'big.jpg'),
           addedAt: p.addedAt.toMillis(), week: counts.week.get(d.id) ?? 0,
         };
       });
@@ -196,12 +196,13 @@ export function createArt({ db, bucket, limits, points = () => ({}), now = Date.
       if ((await art.doc(id).get()).exists) throw new Error(`This piece can't go in: there is one with the id "${id}" already`);
       const save = (name, bytes, open) => bucket.file(`art/${id}/${name}`).save(bytes, { resumable: false, contentType: 'image/jpeg', metadata: { cacheControl: open ? 'public, max-age=31536000, immutable' : 'private, no-store' } });
       const small = (side) => sharp(best, { limitInputPixels: MAX_PIXELS * 2 }).autoOrient().resize(side, side, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).toColourspace('srgb').jpeg({ quality: 86 }).toBuffer({ resolveWithObject: true });
-      const [view, thumb, colors] = [await small(1800), await small(600), await colorsOf(best)];
+      const [view, thumb, big, colors] = [await small(1800), await small(600), await small(2400), await colorsOf(best)];
       for (const [shape, bytes] of Object.entries(prints)) {
         await save(`print-${shape}.jpg`, await sharp(bytes, { limitInputPixels: MAX_PIXELS * 2 }).autoOrient().resize(8500, 8500, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).toColourspace('srgb').jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer(), false);
       }
       await save('view.jpg', view.data, true);
       await save('thumb.jpg', thumb.data, true);
+      await save('big.jpg', big.data, true);
       await art.doc(id).create({
         title: piece.title.trim(), genres: piece.genres, mood: piece.mood, tags: [...new Set(piece.tags)], rooms: piece.rooms ?? [], source: piece.source, credit: piece.credit ?? null,
         colors, landscape, sizes, files, view: { width: view.info.width, height: view.info.height }, status: 'waiting', addedAt: new Date(now()),

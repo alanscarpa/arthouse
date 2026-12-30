@@ -284,7 +284,7 @@ test('a piece of art needs no upload and no rights line, and stays with its orde
   await assert.rejects(s.orders.create(person(), { items: [{ kind: 'poster', size: '12x16', art: '../orders' }] }), refused(404));
   const other = await s.piece();
   await assert.rejects(s.orders.create(person(), { items: [{ kind: 'poster', size: '12x16', art: other }, { kind: 'framed', size: '24x36', frame: 'oak', art: other }] }), refused(400));
-  assert.equal(s.files.size, count + 3, 'the half-made order left nothing behind');
+  assert.equal(s.files.size, count + 4, 'the half-made order left nothing behind');
 });
 
 test("our own card not charged: a person is told, the customer's order goes on", async () => {

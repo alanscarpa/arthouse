@@ -5,7 +5,7 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /art/{id}/{file} {
-      allow get: if file in ['view.jpg', 'thumb.jpg'];
+      allow get: if file in ['view.jpg', 'thumb.jpg', 'big.jpg'];
     }
     // Our own before and after samples for the photo looks. What people make is under looks/, closed.
     match /look-menu/{file} {

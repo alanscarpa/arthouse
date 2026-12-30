@@ -22,6 +22,7 @@ struct WallScreen: View {
     @State private var rooms = false
     @State private var busy = false
     @State private var note: String?
+    @State private var zoom: ZoomStart?
     @State private var width: CGFloat = 390
     let isSet: Bool
 
@@ -59,13 +60,14 @@ struct WallScreen: View {
         }
         .fullScreenCover(item: $onWall, onDismiss: { afterWall() }) { ready in HangView(hanging: ready.hanging) { wanted = ready.hanging } }
         .sheet(isPresented: $rooms) { RoomSheet() }
+        .fullScreenCover(item: $zoom) { ZoomScreen(start: $0) }
         .onAppear { since = Date() }
     }
 
     // MARK: The wall
 
     private func wall(_ piece: ArtPiece) -> some View {
-        Stage(room: gallery.room, prints: (isSet ? art : [piece]).map { OnWall($0) }, product: shownAs(piece), lower: 6, drag: drag)
+        Stage(room: gallery.room, prints: (isSet ? art : [piece]).map { OnWall($0) }, product: shownAs(piece), lower: 6, drag: drag, tap: { look(at: $0) })
             .ignoresSafeArea(edges: .top)
             .contentShape(.rect)
             .gesture(isSet ? nil : swipe)
@@ -76,6 +78,15 @@ struct WallScreen: View {
             .accessibilityElement(children: .contain)
             .accessibilityAction(named: "Next") { next() }
             .accessibilityAction(named: "Back") { back() }
+    }
+
+    private func look(at n: Int) {
+        guard let piece else { return }
+        if !isSet {
+            gallery.note(.looked, piece)
+            acted = true
+        }
+        zoom = ZoomStart(prints: (isSet ? art : [piece]).map { OnWall($0) }, first: n)
     }
 
     private var top: some View {

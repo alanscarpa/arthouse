@@ -32,6 +32,8 @@ struct ArtPiece: Codable, Identifiable, Hashable {
     /// A web address, or the name of a file in the app.
     let view: String
     let thumb: String
+    /// Sharper, for looking at it full screen. Not the file that gets printed.
+    var big: String?
     /// Milliseconds since 1970.
     let addedAt: Double
     /// How much people liked it in the last seven days.

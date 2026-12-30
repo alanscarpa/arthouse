@@ -17,7 +17,7 @@ before(async () => {
     await setDoc(doc(admin.firestore(), 'orders/ABCDEFGHJK'), { uid: 'ann' });
     await setDoc(doc(admin.firestore(), 'usage/ann_2026-12-30'), { orders: 1 });
     await setDoc(doc(admin.firestore(), 'art/nope-abc123'), { status: 'waiting' });
-    for (const file of ['view', 'thumb', 'print-3x4']) await uploadBytes(ref(admin.storage(), `art/nope-abc123/${file}.jpg`), new Uint8Array([1]), { contentType: 'image/jpeg' });
+    for (const file of ['view', 'thumb', 'big', 'print-3x4']) await uploadBytes(ref(admin.storage(), `art/nope-abc123/${file}.jpg`), new Uint8Array([1]), { contentType: 'image/jpeg' });
     await uploadBytes(ref(admin.storage(), 'orders/ABCDEFGHJK/print-0.jpg'), new Uint8Array([1]), { contentType: 'image/jpeg' });
     for (const path of ['looks/ABCDEFGHJK/made.jpg', 'look-menu/dog.jpg']) await uploadBytes(ref(admin.storage(), path), new Uint8Array([1]), { contentType: 'image/jpeg' });
     await setDoc(doc(admin.firestore(), 'settings/looks'), { menu: '{}' });
@@ -56,6 +56,7 @@ for (const who of ['owner', 'stranger', 'guest', 'nobody']) {
     await assertFails(uploadBytes(ref(files, 'art/nope-abc123/view.jpg'), new Uint8Array([1]), { contentType: 'image/jpeg' }));
     await assertSucceeds(getBytes(ref(files, 'art/nope-abc123/view.jpg')));
     await assertSucceeds(getBytes(ref(files, 'art/nope-abc123/thumb.jpg')));
+    await assertSucceeds(getBytes(ref(files, 'art/nope-abc123/big.jpg')));
   });
 }
 

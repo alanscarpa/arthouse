@@ -10,17 +10,20 @@ struct OnWall: Identifiable {
     let id: String
     let picture: Picture
     let landscape: Bool
+    let name: String
 
     init(_ piece: ArtPiece) {
         id = piece.id
         picture = .art(piece)
         landscape = piece.landscape
+        name = piece.title
     }
 
     init(_ subject: Subject, size: PrintSize) {
         id = subject.id.uuidString
         if let art = subject.art { picture = .art(art) } else { picture = .ready(subject.image(for: size)) }
         landscape = subject.landscape
+        name = subject.name
     }
 }
 
@@ -32,6 +35,8 @@ struct Stage: View {
     /// How far below the middle the art hangs, in points of a 390 point wide phone.
     var lower: CGFloat = 0
     var drag: CGSize = .zero
+    /// Tapped a picture, by its place in the row. Without it, taps go to whatever the wall is in.
+    var tap: (@MainActor (Int) -> Void)?
 
     var body: some View {
         GeometryReader { space in
@@ -67,15 +72,25 @@ struct Stage: View {
         let isFramed = product.kind == .framed
         let edge: CGFloat = isFramed ? 0.875 * inch : 0
         return HStack(spacing: 2 * inch) {
-            ForEach(prints) { print in
+            ForEach(Array(prints.enumerated()), id: \.element.id) { at, print in
                 let inches = product.size.inches(landscape: print.landscape)
-                PrintLook(print: print)
+                let hung = PrintLook(print: print)
                     .frame(width: CGFloat(inches.width) * inch, height: CGFloat(inches.height) * inch)
                     .padding(edge)
                     .background(isFramed ? Color(uiColor: product.frame.color) : Color.clear)
                     .compositingGroup()
                     .shadow(color: .black.opacity(0.32), radius: 2 * small, y: 2 * small)
                     .shadow(color: .black.opacity(0.22), radius: 10 * small, y: 11 * small)
+                if let tap {
+                    hung.contentShape(.rect).onTapGesture { tap(at) }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(print.name)
+                        .accessibilityHint("Opens the whole picture")
+                        .accessibilityAddTraits([.isButton, .isImage])
+                        .accessibilityAction { tap(at) }
+                } else {
+                    hung
+                }
             }
         }
         .fixedSize()

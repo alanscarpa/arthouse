@@ -25,6 +25,8 @@ test('a new piece waits, shows once approved, and goes when taken off', async ()
   const thumb = await sharp(s.files.get(`art/${id}/thumb.jpg`)).metadata();
   assert.equal(thumb.height, 600);
   assert.equal(thumb.exif, undefined);
+  assert.match(p.big, /big\.jpg/);
+  assert.equal((await sharp(s.files.get(`art/${id}/big.jpg`)).metadata()).height, 2400);
   await s.art.setStatus(id, 'off');
   assert.equal(await find(s, id), undefined);
 });

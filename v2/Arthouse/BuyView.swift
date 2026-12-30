@@ -22,6 +22,7 @@ struct BuyView: View {
     @State private var focus: (x: Double, y: Double)?
     @State private var more: Opened?
     @State private var showsBefore = false
+    @State private var zoom: ZoomStart?
     @State private var thanked = false
 
     private struct Paying: Identifiable {
@@ -44,7 +45,7 @@ struct BuyView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                Stage(room: gallery.room, prints: prints, product: hanging.product, lower: 14)
+                Stage(room: gallery.room, prints: prints, product: hanging.product, lower: 14, tap: { zoom = ZoomStart(prints: prints, first: $0) })
                     .frame(height: 340)
                     .contentShape(.rect)
                     .gesture(art == nil && !hanging.isSet && !showsBefore ? slide : nil)
@@ -71,6 +72,7 @@ struct BuyView: View {
         .toolbar(.hidden, for: .navigationBar)
         .foregroundStyle(Look.onPanel)
         .fullScreenCover(isPresented: $camera) { HangView(hanging: hanging) {} }
+        .fullScreenCover(item: $zoom) { ZoomScreen(start: $0) }
         .fullScreenCover(item: $more) { WallScreen(opened: $0) }
         .sheet(item: $paying, onDismiss: { Task { await lastLook() } }) { paying in PayPage(url: paying.page).ignoresSafeArea().task { await wait(for: paying.id) } }
         .sheet(isPresented: $practising) { practice }
