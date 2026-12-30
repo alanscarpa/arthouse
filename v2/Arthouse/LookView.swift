@@ -683,6 +683,7 @@ private struct WaitView: View {
         "astronaut": ["Checking the zipper", "Counting down from ten", "Packing snacks for orbit"],
         "outlaw": ["Dusting off the hat", "Saddling up", "Waiting for high noon"],
         "anime": ["Lighting the sunset", "Adding wind to the hair", "Cueing the theme song"],
+        "comic": ["Inking the outlines", "Counting the dots", "Ironing the cape again"],
         "fight": ["Lacing the gloves", "Plugging in the enemy", "Ringing the bell"],
     ]
 

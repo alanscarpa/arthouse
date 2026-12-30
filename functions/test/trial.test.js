@@ -90,7 +90,7 @@ test('fal: a no from its filter is a friendly no; anything odd is a failure', as
 });
 
 test('fal: every model gets the photo under its own name, with its own settings', async () => {
-  for (const [imageModel, name] of [['openai/gpt-image-2.5/sunburst/edit', 'image_urls'], ['fal-ai/qwen-image-edit-2511', 'image_urls'], ['fal-ai/hidream-o1-image/edit', 'reference_image_urls'], ['fal-ai/flux-2/klein/4b/base/edit', 'image_urls']]) {
+  for (const [imageModel, name] of [['openai/gpt-image-2.5/sunburst/edit', 'image_urls'], ['fal-ai/qwen-image-edit-2511', 'image_urls'], ['blackforestlabs/flux-3/klein/edit-image', 'image_urls'], ['fal-ai/hidream-o1-image/edit', 'reference_image_urls'], ['fal-ai/flux-2/klein/4b/base/edit', 'image_urls']]) {
     let sent;
     const maker = fal({ key: 'k', imageModel, more: { num_inference_steps: 40 }, checkModel: 'c', fetch: async (url, { body }) => { sent = [url, JSON.parse(body)]; return answer({ images: [{ url: 'data:image/png;base64,UE5H' }] }); } });
     await maker.paint({ photo: Buffer.from('x'), prompt: 'P', width: 1200, height: 1600 });
@@ -98,6 +98,28 @@ test('fal: every model gets the photo under its own name, with its own settings'
     assert.ok(sent[1][name][0].startsWith('data:image/jpeg'));
     assert.deepEqual([sent[1].num_inference_steps, 'quality' in sent[1]], [40, false]);
   }
+});
+
+test('fal: a photo with a kid goes to its own model, never to the other one', async () => {
+  const calls = []; const paid = [];
+  const set = { key: 'k', imageModel: 'blackforestlabs/flux-3/klein/edit-image', checkModel: 'c', prices: { ...PRICES, kids: 9 }, pay: async (cents) => { paid.push(cents); }, fetch: async (url, { body }) => { calls.push([url, JSON.parse(body)]); return answer({ images: [{ url: 'data:image/png;base64,UE5H' }] }); } };
+  const want = { photo: Buffer.from('x'), prompt: 'P', avoid: 'text', width: 1200, height: 1600 };
+  const maker = fal({ ...set, kidsModel: 'fal-ai/qwen-image-edit-2511' });
+  await maker.paint(want); await maker.paint({ ...want, kids: true });
+  assert.deepEqual(calls.map(([url]) => url), ['https://fal.run/blackforestlabs/flux-3/klein/edit-image', 'https://fal.run/fal-ai/qwen-image-edit-2511']);
+  assert.deepEqual([calls[0][1].enable_prompt_expansion, 'negative_prompt' in calls[0][1], calls[1][1].negative_prompt, 'enable_prompt_expansion' in calls[1][1]], [false, false, 'text', false]);
+  assert.deepEqual(paid, [8, 9]);
+  await assert.rejects(fal(set).paint({ ...want, kids: true }), refused(502));
+  assert.equal(calls.length, 2);
+});
+
+test('fal: describes a photo with the checker, and a broken answer never shows in the error', async () => {
+  let said = '{"people":[],"animals":["dog"]}'; let sent;
+  const maker = fal({ key: 'k', imageModel: 'm', checkModel: 'nvidia/one/vision', fetch: async (url, { body }) => { sent = JSON.parse(body); return answer({ output: said }); } });
+  assert.deepEqual(await maker.describe('WHO?', Buffer.from('x')), { people: [], animals: ['dog'] });
+  assert.match(sent.system_prompt, /^WHO\?\n\nAnswer with one JSON object and nothing else: \{"people"/);
+  said = '{"people": ginger}';
+  await assert.rejects(maker.describe('WHO?', Buffer.from('x')), (e) => e.status === 502 && !`${e.detail} ${e.cause?.message} ${e.stack}`.includes('ginger'));
 });
 
 test('fal: the black picture its filter hands back counts as a no', async () => {

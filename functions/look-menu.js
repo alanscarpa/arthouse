@@ -19,7 +19,8 @@ export function checkMenu(raw) {
   if (!Array.isArray(raw.looks) || raw.looks.length < 1 || raw.looks.length > 24) no('it needs 1 to 24 looks');
   // One text for everyone, or one for pets and one for people.
   const either = (value, name, most) => (value && typeof value === 'object' ? Object.fromEntries([...WHO, ...(value.kids == null ? [] : ['kids'])].map((w) => [w, text(value[w], `${name}: ${w}`, most)])) : text(value, name, most));
-  const looks = raw.looks.map((l) => ({
+  // `off`: not ready, so nobody sees it.
+  const looks = raw.looks.filter((l) => l?.off !== true).map((l) => ({
     id: SLUG.test(l?.id ?? '') && l.id !== 'words' ? l.id : no(`"${l?.id}" is not an ID like "loud-pop"`),
     name: text(l.name, `${l.id}: name`, 24), line: text(l.line, `${l.id}: line`, 60),
     prompt: either(l.prompt, `${l.id}: prompt`, 4000), picture: picture(l.picture, `${l.id}: picture`),
@@ -27,6 +28,7 @@ export function checkMenu(raw) {
     // `kids`: fine for a photo with kids in it. Only what says so is offered for one.
     tall: l.tall === true, face: l.face === true, kids: l.kids === true,
   }));
+  if (!looks.length) no('every look is off');
   if (new Set(looks.map((l) => l.id)).size !== looks.length) no('two looks have the same ID');
   const always = text(raw.always, 'always', 4000);
   const words = raw.words == null ? null : { prompt: text(raw.words.prompt, 'words: prompt', 4000), hint: text(raw.words.hint, 'words: hint', 80) };
@@ -47,7 +49,9 @@ export function checkMenu(raw) {
     looks, always, words,
     blocked: list(raw.blocked ?? [], 'blocked'),
     // The questions for the model that checks. Its answers have a fixed shape (looks-check.js).
-    ask: { words: text(ask.words, 'ask.words', 4000), before: text(ask.before, 'ask.before', 4000), after: text(ask.after, 'ask.after', 4000), ...(guardian ? { age: text(ask.age, 'ask.age', 1000), kids: text(ask.kids, 'ask.kids', 4000) } : {}) },
+    ask: { words: text(ask.words, 'ask.words', 4000), before: text(ask.before, 'ask.before', 4000), after: text(ask.after, 'ask.after', 4000), who: ask.who == null ? null : text(ask.who, 'ask.who', 2000), ...(guardian ? { age: text(ask.age, 'ask.age', 1000), kids: text(ask.kids, 'ask.kids', 4000) } : {}) },
+    // What must not be in a picture, for the models that take such a list.
+    avoid: raw.avoid == null ? null : text(raw.avoid, 'avoid', 1000),
     // `adult`: they say they are 18 before the first look. `guardian`: photos with kids, and who may send one.
     // Without these two in the menu, nobody is asked and photos with kids are refused.
     adult: yes(raw.adult, 'adult'), guardian, kidsAlways: guardian ? text(raw.kidsAlways, 'kidsAlways', 2000) : null,

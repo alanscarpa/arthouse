@@ -18,12 +18,15 @@ import { log, why, lost } from './log.js';
 import { newOrderId as newId } from './orders.js';
 import { Refused } from './look-check.js';
 import { WORDS } from './look-menu.js';
+import { WHO, readWho, sayWho } from './look-who.js';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 export const KEEP_HOURS = 24;
 export const KEEP_REPORTED_DAYS = 7;
 // With kids in it a picture is only kept in case the connection dropped, or for a person to look at a report.
+// A second go has to end before the phone stops waiting.
+const TIME_FOR_ANOTHER = 90_000;
 export const KEEP_KIDS_HOURS = 1;
 export const KEEP_KIDS_REPORTED_HOURS = 24;
 const WAIT = 15 * 60_000; // for the photo
@@ -144,6 +147,14 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
   /** What this person told us, with the version of the text. Outlives the picture. */
   const remember = (uid, m) => (m.adult ? triesRef(uid).set({ adult: m.adult.version, adultAt: new Date(now()) }, { merge: true }) : null);
 
+  /** A picture is still worth making without it, so a failure only costs the likeness. Never logs what it says. */
+  async function describe(photo, m) {
+    const answer = await maker.describe(m.ask.who, photo).catch((error) => { if (error.status === 503) throw error; lost('photo not described')(error); });
+    const seen = readWho(answer);
+    if (answer && !seen) log.warn('the description of a photo had an odd shape');
+    return seen;
+  }
+
   const drop = (id) => bucket.file(madePath(id)).delete({ ignoreNotFound: true });
 
   return {
@@ -215,16 +226,30 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
         const { kids, who } = await checks.before(photo, m, { own, guardian: doc.get('guardian') != null });
         if (kids && !look.kids) throw new Refused('kidsLook', 'not a look for kids');
         if (look?.face && !who) throw new Refused('face', 'nobody in it');
-        // A function, so "$&" in someone's words stays just that.
-        const prompt = `${own ? m.words.prompt.replace(WORDS, () => JSON.stringify(doc.get('words'))) : (kids && who === 'people' && look.prompt.kids) || (look.prompt[who ?? 'people'] ?? look.prompt)}\n\n${m.always}${kids ? `\n\n${m.kidsAlways}` : ''}`;
+        const base = own ? m.words.prompt : (kids && who === 'people' && look.prompt.kids) || (look.prompt[who ?? 'people'] ?? look.prompt);
+        const seen = base.includes(WHO) && who && m.ask.who && maker.describe ? await describe(photo, m) : null;
+        if (seen?.young && !kids) checks.kidAfterAll(m);
+        // Functions, so "$&" in someone's words stays just that.
+        const prompt = `${base.replace(WHO, () => sayWho(seen, who)).replace(WORDS, () => JSON.stringify(doc.get('words')))}\n\n${m.always}${kids ? `\n\n${m.kidsAlways}` : ''}`;
         const [width, height] = wide && !look?.tall ? SIZE.wide : SIZE.tall;
         spent = true;
-        const { bytes: raw, tokens } = await maker.paint({ photo, prompt, width, height, uid });
-        const made = await sharp(raw, { limitInputPixels: MOST_PIXELS }).resize(width, height, { fit: 'cover' }).flatten({ background: '#ffffff' }).toColourspace('srgb').jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer();
-        await checks.after(photo, made, m, { withKids: kids });
+        const paint = async () => {
+          const { bytes: raw, tokens } = await maker.paint({ photo, prompt, avoid: m.avoid, width, height, uid, kids });
+          const made = await sharp(raw, { limitInputPixels: MOST_PIXELS }).resize(width, height, { fit: 'cover' }).flatten({ background: '#ffffff' }).toColourspace('srgb').jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer();
+          await checks.after(photo, made, m, { withKids: kids });
+          return { made, tokens };
+        };
+        let again = false;
+        const { made, tokens } = await paint().catch((error) => {
+          // Writing or a stranger slipped in: chance, so one more go. Anything worse stays a no.
+          if (!error.isSlip || now() - began > TIME_FOR_ANOTHER) throw error;
+          log.info('photo look painted again', { lookId: id, look: doc.get('look'), because: error.why });
+          again = true;
+          return paint();
+        });
         await bucket.file(madePath(id)).save(made, { resumable: false, contentType: 'image/jpeg', metadata: { cacheControl: 'private, no-store' } });
         await doc.ref.update({ status: 'done', words: FieldValue.delete(), madeAt: new Date(now()), dropAt: new Date(now() + (kids ? KEEP_KIDS_HOURS : KEEP_HOURS) * HOUR), ...(kids ? { kids } : {}) });
-        log.info('photo look made', { lookId: id, look: doc.get('look'), kids, by: maker.name, ms: now() - began, tokens });
+        log.info('photo look made', { lookId: id, look: doc.get('look'), kids, by: maker.name, ms: now() - began, again, tokens });
         if (device && deviceToken && used === limits.free) await device.mark(deviceToken).catch(lost('device not marked'));
         return { id, status: 'done', left: Math.max(0, most - used), width, height };
       } catch (error) {

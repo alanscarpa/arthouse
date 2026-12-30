@@ -8,6 +8,7 @@
 import sharp from 'sharp';
 import { HttpError } from './errors.js';
 import { Refused, QUESTIONS } from './look-check.js';
+import { SHAPE } from './look-who.js';
 
 const SORRY = 'That didn’t work. Try again in a minute.';
 const dataUrl = (jpeg) => `data:image/jpeg;base64,${jpeg.toString('base64')}`;
@@ -18,6 +19,12 @@ const odd = (detail, cause) => new HttpError(502, SORRY, { detail, cause });
 const AT_FAL = /^nvidia\//;
 const ROUTER = 'openrouter/router/vision';
 const NUDITY = 'fal-ai/x-ailab/nsfw';
+
+// What a model needs besides the photo and the prompt. Klein would have another model rewrite our prompt first.
+const OWN = [
+  [/^blackforestlabs\/flux-3\//, () => ({ enable_prompt_expansion: false })],
+  [/qwen-image-edit/, (avoid) => (avoid ? { negative_prompt: avoid } : {})],
+];
 
 /** Two pictures as one, the first on the left, for a checker that looks at one at a time. */
 export async function sideBySide(pictures) {
@@ -31,11 +38,13 @@ const nothing = () => sharp({ create: { width: 64, height: 64, channels: 3, back
 
 /**
  * `imageModel` makes the picture and `more` goes along with it as is (steps, quality).
+ * `kidsModel` and `kidsMore` are the same for a photo with somebody under 18 in it. Without them there is no such
+ * picture: the terms of some makers forbid those photos, so they never go to `imageModel`.
  * `checkModel` answers the questions. `secondModel` gives the second opinion on words, `youngModel` on age;
  * without them that opinion isn't there, and photos with kids stay closed (look-check.js).
  * `pay(cents, what)` runs before every call and throws when the money is used up (purse.js).
  */
-export function fal({ key, imageModel, more = {}, checkModel, secondModel = null, youngModel = null, pay = async () => {}, prices = { paint: 1, ask: 1 }, log = () => {}, fetch: get = fetch }) {
+export function fal({ key, imageModel, more = {}, kidsModel = null, kidsMore = {}, checkModel, secondModel = null, youngModel = null, pay = async () => {}, prices = { paint: 1, ask: 1 }, log = () => {}, fetch: get = fetch }) {
   async function call(path, body, seconds) {
     let response;
     try {
@@ -58,25 +67,31 @@ export function fal({ key, imageModel, more = {}, checkModel, secondModel = null
     throw odd(`${path}: ${response.status} ${first?.type ?? ''} ${first?.msg ?? (typeof answer?.detail === 'string' ? answer.detail : '')}`);
   }
 
-  async function askWith(model, kind, question, { text, pictures = [] }) {
+  /** One question, answered in JSON. `shape` says what the answer looks like. */
+  async function askFor(model, kind, question, shape, { text, pictures = [] }) {
     await pay(prices.ask, `ask ${kind}`);
     const two = pictures.length > 1;
     const one = AT_FAL.test(model);
-    const system_prompt = `${two && one ? 'The first picture is on the left, the second on the right.\n\n' : ''}${question}\n\nAnswer with one JSON object and nothing else. Its keys are exactly: ${QUESTIONS[kind].join(', ')}. Every value is true or false.`;
+    const system_prompt = `${two && one ? 'The first picture is on the left, the second on the right.\n\n' : ''}${question}\n\n${shape}`;
     const prompt = text ? JSON.stringify({ words: text }) : two ? 'The two pictures.' : 'The photo.';
     const answer = one
       ? await call(model, { system_prompt, prompt, image_url: dataUrl(two ? await sideBySide(pictures) : pictures[0] ?? await nothing()), max_tokens: 1000, temperature: 0 }, 45)
       : await call(ROUTER, { model, max_tokens: 2000, system_prompt, prompt, image_urls: pictures.map(dataUrl) }, 45);
     const said = String(answer.output ?? '');
-    try { return JSON.parse(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1)); } catch (cause) { throw odd('the checker did not answer in the right shape', cause); }
+    try { return JSON.parse(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1)); } catch { throw odd('the checker did not answer in the right shape'); } // without the cause: it quotes the answer
   }
+
+  const askWith = (model, kind, question, about) => askFor(model, kind, question, `Answer with one JSON object and nothing else. Its keys are exactly: ${QUESTIONS[kind].join(', ')}. Every value is true or false.`, about);
 
   return {
     name: 'fal',
-    async paint({ photo, prompt, width, height }) {
-      await pay(prices.paint, 'paint');
-      const answer = await call(imageModel, {
-        ...more, prompt, [imageModel.includes('hidream') ? 'reference_image_urls' : 'image_urls']: [dataUrl(photo)],
+    async paint({ photo, prompt, avoid = null, width, height, kids = false }) {
+      const model = kids ? kidsModel : imageModel;
+      if (!model) throw odd('no model for photos with kids');
+      await pay((kids && prices.kids) || prices.paint, 'paint');
+      const answer = await call(model, {
+        ...Object.assign({}, ...OWN.filter(([name]) => name.test(model)).map(([, own]) => own(avoid))),
+        ...(kids ? kidsMore : more), prompt, [model.includes('hidream') ? 'reference_image_urls' : 'image_urls']: [dataUrl(photo)],
         image_size: { width, height }, num_images: 1, output_format: 'png', sync_mode: true,
       }, 145);
       // Their own filter doesn't say no: it hands back a black picture.
@@ -102,6 +117,9 @@ export function fal({ key, imageModel, more = {}, checkModel, secondModel = null
     },
 
     ask: (kind, question, about) => askWith(checkModel, kind, question, about),
+
+    /** Who is in the photo, as look-who.js wants it. The answer goes into the prompt and nowhere else. */
+    describe: (question, picture) => askFor(checkModel, 'who', question, SHAPE, { pictures: [picture] }),
 
     /** Anything but a plain no counts as yes. */
     young: youngModel && (async (question, picture) => {

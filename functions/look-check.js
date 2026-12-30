@@ -16,6 +16,8 @@ export const QUESTIONS = {
 };
 // Asked on top of `after` when a kid is in the photo.
 export const KIDS = ['scary', 'fighting', 'dangerous', 'grownUp', 'bodyFocus'];
+// Wrong by chance, so worth a second go. Everything else is thrown away for good.
+const SLIPS = ['letters', 'brand', 'otherSubject'];
 QUESTIONS.afterKids = [...QUESTIONS.after, ...KIDS];
 
 const SORRY = {
@@ -97,13 +99,16 @@ export function createChecks({ ask, moderate, kids, young = null }) {
       return { kids: kid, who: answers.person ? 'people' : answers.animal ? 'pets' : null };
     },
 
+    /** The one who describes the photo calls somebody a kid, though nobody said so and the checks saw none. */
+    kidAfterAll(menu) { throw new Refused(kidsOn(menu) ? 'kidsAsk' : 'kids', 'the description says a kid'); },
+
     /** The picture that came back, beside the photo it was made from. */
     async after(photo, picture, menu, { withKids = false } = {}) {
       const kind = withKids ? 'afterKids' : 'after';
       const question = withKids ? `${menu.ask.after} ${menu.ask.kids}` : menu.ask.after;
       const [flags, said] = await Promise.all([moderate({ picture }), ask(kind, question, { pictures: [photo, picture] })]);
       const no = [...flags, ...bad(complete(kind, said), QUESTIONS[kind])];
-      if (no.length) throw new Refused('made', no.join(','));
+      if (no.length) throw Object.assign(new Refused('made', no.join(',')), { isSlip: no.every((n) => SLIPS.includes(n)) });
     },
   };
 }

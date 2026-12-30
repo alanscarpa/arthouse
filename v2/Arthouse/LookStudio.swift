@@ -75,7 +75,8 @@ extension LookMenu {
         }
         let looks = [
             look("royal", "Royal portrait", "Kneel, please"), look("monster", "Monster movie", "The city never stood a chance"), look("astronaut", "Astronaut", "All good, no gravity"),
-            look("outlaw", "Outlaw", "Armed with nothing but charm"), look("anime", "Anime hero", "Wind in your hair, sunset behind you"), look("fight", "Fight night", "Twelve rounds, no refunds"),
+            look("outlaw", "Outlaw", "Armed with nothing but charm"), look("anime", "Anime hero", "Same you, same room, main character"),
+            look("comic", "Comic book", "Saving the day, one snack at a time"), look("fight", "Fight night", "Twelve rounds, no refunds"),
         ]
         return LookMenu(on: false, looks: looks, cards: [], left: nil, free: nil, perOrder: nil, words: Words(hint: "Try: a detective in the rain"), agree: nil)
     }()

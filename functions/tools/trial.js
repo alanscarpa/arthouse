@@ -2,7 +2,7 @@
 //
 //   node functions/tools/trial.js build <menu folder>
 //       Puts the trial together in .looks-trial/ (never committed). The folder holds menu.json, the .jpg samples it names, and
-//       trial.json: mostCents and prices, and if wanted `models` (image, more, check, second, young) and
+//       trial.json: mostCents and prices, and if wanted `models` (image, more, kids, kidsMore, check, second, young) and
 //       `adult: true` and `kids: true`, which switch on the questions about age and about kids.
 //   APP_CHECK_TOKEN=... node functions/tools/trial.js try <project> <photo.jpg> <look> <out.jpg>
 //       Makes one real picture the way the phone does, so it costs money. The token is the phone's
@@ -25,13 +25,13 @@ const AGREE = {
 
 // The same without OpenAI in it.
 const AGREE_FAL = {
-  version: '2026-12-30-fal', company: 'fal',
-  text: 'This is a test on your own phone. To make this, we send your photo, and anything you type, to fal, whose computers draw it and check it. fal may use other companies to look for abuse. We take the location out first and ask fal not to keep it. We don’t keep your photo, and we delete the finished picture from our server within a day, or within two hours if there are kids in it. Only use a photo if the people in it are fine with that.',
+  version: '2026-12-30-fal-2', company: 'fal',
+  text: 'This is a test on your own phone. To make this, we send your photo, and anything you type, to fal, which runs the AI that draws it and checks it. fal may use other companies for that and to look for abuse. We take the location out first and ask fal not to keep it. We don’t keep your photo, and we delete the finished picture from our server within a day, or within two hours if there are kids in it. Only use a photo if the people in it are fine with that.',
 };
 // A model by OpenAI, or one behind the router, means the photo goes further than fal.
 const agreeWith = (models) => {
   const names = models.filter((m) => typeof m === 'string');
-  const router = names.filter((m) => !/^(nvidia|fal-ai)\//.test(m));
+  const router = names.filter((m) => !/^(nvidia|fal-ai|blackforestlabs)\//.test(m));
   if (!router.length) return AGREE_FAL;
   if (router.every((m) => m.startsWith('openai/'))) return AGREE;
   throw new Error(`Nobody has been told where a photo goes with ${router.join(', ')}: write that text first`);
@@ -45,11 +45,11 @@ async function build(folder) {
   // Off unless trial.json says otherwise: without these in the menu nobody is asked, and photos with kids are refused.
   const menu = { ...raw, agree: money.models ? agreeWith(Object.values(money.models)) : AGREE, adult: money.adult === true ? raw.adult : null, guardian: money.kids === true ? raw.guardian : null, looks: raw.looks.map((l) => ({ ...l, picture: there.includes(l.picture) ? l.picture : null })) };
   checkMenu(menu);
-  if (money.kids === true && !(money.adult === true && menu.guardian && menu.adult && money.models?.young)) throw new Error('kids: true needs adult: true, both texts in the menu, and a young model');
+  if (money.kids === true && !(money.adult === true && menu.guardian && menu.adult && money.models?.young && money.models?.kids)) throw new Error('kids: true needs adult: true, both texts in the menu, and the models `young` and `kids`');
   const cents = (n) => Number.isInteger(n) && n > 0;
   if (!cents(money.mostCents) || money.mostCents > 500 || !cents(money.prices?.paint) || !cents(money.prices?.ask)) throw new Error('trial.json needs mostCents, up to 500, and prices for paint and ask, in cents');
   await mkdir(join(out, 'trial'), { recursive: true });
-  for (const file of ['chunks', 'errors', 'log', 'look-check', 'look-fal', 'look-menu', 'looks', 'looks-api', 'looks-trial', 'orders', 'person', 'purse', 'photo', 'printer', 'catalog', 'art', 'rows', 'mode']) await cp(join(functions, `${file}.js`), join(out, `${file}.js`));
+  for (const file of ['chunks', 'errors', 'log', 'look-check', 'look-fal', 'look-menu', 'look-who', 'looks', 'looks-api', 'looks-trial', 'orders', 'person', 'purse', 'photo', 'printer', 'catalog', 'art', 'rows', 'mode']) await cp(join(functions, `${file}.js`), join(out, `${file}.js`));
   const pack = JSON.parse(await readFile(join(functions, 'package.json'), 'utf8'));
   await writeFile(join(out, 'package.json'), JSON.stringify({ ...pack, main: 'looks-trial.js', scripts: {} }, null, 2));
   await cp(join(functions, 'package-lock.json'), join(out, 'package-lock.json'));
