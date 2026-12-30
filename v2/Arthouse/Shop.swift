@@ -130,10 +130,16 @@ final class Shop: ObservableObject {
         practice()
     }
 
+    #if DEBUG
+    /// On: checkout stays a pretend one even with the server up. Off: a server that sells in test mode
+    /// is used, with Stripe's test cards.
+    private let practiceOnly = true
+    #endif
+
     /// A debug build never uses a shop that takes real money.
     private func practice() {
         #if DEBUG
-        if let catalog, catalog.buying, catalog.test { return }
+        if practiceOnly == false, let catalog, catalog.buying, catalog.test { return }
         func size(_ id: String, _ price: Int, _ more: Int) -> Catalog.Size { Catalog.Size(id: id, price: price, more: more) }
         isPractice = true
         catalog = Catalog(buying: true, test: true, kinds: [

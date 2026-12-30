@@ -25,6 +25,14 @@ Build it for an iPhone, not the simulator: the wall needs a real camera, and the
 
 **Debug builds can't charge or print anything.** Until the server sells in test mode they show made-up prices, and paying is a sheet that says "Practice run". They never use a shop that takes real money. The version number stands at the top of the screen.
 
+**A debug build and the real server.** The server only answers the real app, which debug builds prove with a token of their own: Firebase's App Check debug provider. Once for each phone:
+
+1. Start the app from the Mac with its console open (`xcrun devicectl device process launch --console --device <id> com.thescarpagroup.ArtHouse.debug`) and read the line with "App Check debug token".
+2. Register it for the iOS app under Firebase console > App Check > Apps > Manage debug tokens. It stays valid as long as the app stays installed. Treat it like a password: not in the repo, not in a chat.
+3. Anonymous sign-in has to be on in Firebase Authentication. If the API key is limited to bundle IDs, add the debug one.
+
+Release builds don't have this: they use App Attest. Checkout stays a practice one in debug builds even with the server up (`practiceOnly` in `Shop.swift`).
+
 **Version numbers.** `CFBundleShortVersionString` in `v2/project.yml` goes up only for a build worth putting on a phone. `master` should build at every commit.
 
 **Debug builds are their own app**, "Arthouse 2" (`com.thescarpagroup.ArtHouse.debug`), so they sit beside the App Store app instead of replacing it. They leave out App Attest, so any team development profile signs them.

@@ -31,7 +31,10 @@ struct ArthouseApp: App {
                 .task { DebugBadge.show() }
                 #endif
                 .onChange(of: phase) { _, now in
-                    if now == .active { gallery.refreshDay() }
+                    if now == .active {
+                        gallery.refreshDay()
+                        Task { await looks.load() } // it may have been switched on since, and tries change
+                    }
                     if now == .background { Task { await gallery.tellServer() } }
                 }
         }

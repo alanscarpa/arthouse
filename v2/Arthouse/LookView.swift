@@ -44,8 +44,11 @@ struct LookCards: View {
         }
         for card in menu.cards where card.look != mine?.look {
             let name = menu.looks.first { $0.id == card.look }?.name ?? ""
-            out.append(Face(id: card.id, before: card.before, after: card.after, name: name, headline: card.headline, line: free > 0 ? "Your photo as art, \(free) free" : "Your photo as art", button: card.button, look: card.look))
+            out.append(Face(id: card.id, before: card.before, after: card.after, name: name, headline: card.headline, line: free > 0 ? "Your photo as art, \(free) free" : "Your photo as art", button: card.button, split: card.split ?? 0.5, look: card.look))
         }
+        #if DEBUG
+        if menu.cards.isEmpty { out += Face.samples.filter { $0.look != mine?.look } } // drawn ones, until the server has real ones
+        #endif
         return Array(out.prefix(3))
     }
 
@@ -97,7 +100,7 @@ extension LookCards.Face {
         }
         return [
             one("dog", "royal", "Royal", "Always knew it.", 0.565),
-            one("cat", "loud", "Loud", "Still judging you.", 0.44),
+            one("cat", "loud-pop", "Loud", "Still judging you.", 0.44),
             one("pals", "anime", "Anime", "Main characters.", 0.5),
         ].compactMap { $0 }
     }
@@ -291,10 +294,11 @@ struct LookFlow: View {
         .alert("The AI isn’t connected yet.", isPresented: $notYet) {
             Button("Hang it as is") { hangAsIs() }
             Button("Back", role: .cancel) {}
-        } message: { Text("The looks here are drawn samples. Your photo can hang on the wall just as it is.") }
+        } message: { Text("The looks here are drawn samples. Your photo can hang on the wall just as it is.\n\n\(studio.whyOff)") }
         .alert("One at a time. Still on the last one.", isPresented: $isBusy) {}
         .onAppear {
             studio.isWatched = true
+            if !studio.isOn { Task { await studio.load() } }
             guard !hasBegun else { return }
             hasBegun = true
             if let made = start.made { return hang(made) }
@@ -368,7 +372,7 @@ struct LookFlow: View {
                 Button { choose(.ready(look)) } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         Look.field.aspectRatio(0.75, contentMode: .fit)
-                            .overlay { AsyncImage(url: look.picture) { $0.resizable().scaledToFill() } placeholder: { Color.clear } }
+                            .overlay { AsyncImage(url: look.picture ?? LookMenu.sample(look.id)) { $0.resizable().scaledToFill() } placeholder: { Color.clear } }
                             .clipped()
                         Text(look.name).font(.gabarito(17, .extraBold)).lineLimit(1).minimumScaleFactor(0.8)
                     }
@@ -488,10 +492,10 @@ private struct WaitView: View {
     private static let lines: [String: [String]] = [
         "royal": ["Finding a crown that fits", "Ironing the cape", "Practicing the wave"],
         "anime": ["Making the eyes bigger", "Fluffing the clouds", "Cueing the theme song"],
-        "loud": ["Turning it up", "Louder", "A bit louder"],
+        "loud-pop": ["Turning it up", "Louder", "A bit louder"],
         "comic": ["Inking the lines", "Adding the dots", "Writing POW in the margins"],
         "album": ["Booking the studio", "Picking the single", "Arguing about the font"],
-        "paper": ["Finding the good scissors", "Gluing it down", "Peeling glue off our fingers"],
+        "cut-paper": ["Finding the good scissors", "Gluing it down", "Peeling glue off our fingers"],
     ]
 
     private var busy: [String] {

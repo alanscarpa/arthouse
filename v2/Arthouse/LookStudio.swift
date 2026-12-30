@@ -19,6 +19,8 @@ struct LookMenu: Decodable {
         let button: String
         let before: URL
         let after: URL
+        /// Where the slash crosses the middle, 0 to 1. Without one: halfway.
+        var split: Double?
         var id: String { after.absoluteString }
     }
 
@@ -40,15 +42,20 @@ struct LookMenu: Decodable {
     let agree: Agree?
 }
 
+extension LookMenu {
+    /// A drawn sample for a look without a picture of its own. Only debug builds bring those.
+    static func sample(_ id: String) -> URL? { Bundle.main.url(forResource: "sample-look-\(id)", withExtension: "jpg") }
+}
+
 #if DEBUG
 extension LookMenu {
     static let practice: LookMenu = {
         func look(_ id: String, _ name: String, _ line: String) -> Look {
-            Look(id: id, name: name, line: line, picture: Bundle.main.url(forResource: "sample-look-\(id)", withExtension: "jpg"))
+            Look(id: id, name: name, line: line, picture: sample(id))
         }
         let looks = [
-            look("royal", "Royal", "An old painting, with a crown"), look("anime", "Anime", "Big eyes, big sky"), look("loud", "Loud", "Four loud colors"),
-            look("comic", "Comic", "Ink and dots"), look("album", "Album cover", "Greatest hits"), look("paper", "Cut paper", "Scissors and glue"),
+            look("royal", "Royal", "An old painting, with a crown"), look("anime", "Anime", "Big eyes, big sky"), look("loud-pop", "Loud", "Four loud colors"),
+            look("comic", "Comic", "Ink and dots"), look("album", "Album cover", "Greatest hits"), look("cut-paper", "Cut paper", "Scissors and glue"),
         ]
         return LookMenu(on: false, looks: looks, cards: [], left: nil, free: nil, perOrder: nil, words: Words(hint: "Or say it: on the moon"), agree: nil)
     }()
@@ -142,6 +149,9 @@ final class LookStudio: ObservableObject {
 
     /// What there is to pick from. Debug builds show the looks before the AI is connected, with drawn
     /// samples; picking one then says so. Release builds show nothing until the server says it is on.
+    /// Why the last look at the menu brought nothing. Shown in debug builds only.
+    private(set) var whyOff = "The server hasn’t switched them on."
+
     var offer: LookMenu? {
         if isOn { return menu }
         #if DEBUG
@@ -242,7 +252,9 @@ final class LookStudio: ObservableObject {
             let new = try JSONDecoder().decode(LookMenu.self, from: try await Backend.call("GET", "v1/looks", function: "looks"))
             menu = new
             left = new.left
+            whyOff = "The server hasn’t switched them on."
         } catch {
+            whyOff = "\((error as? LocalizedError)?.errorDescription ?? "No answer.") \(LogText.reason(error))"
             PhoneLog.step("photo looks stay hidden", ["error": LogText.reason(error)])
         }
     }
