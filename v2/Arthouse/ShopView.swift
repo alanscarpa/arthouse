@@ -25,7 +25,7 @@ struct ShopView: View {
                     if !text.trimmingCharacters(in: .whitespaces).isEmpty {
                         results(gallery.search.find(text, gallery.taste))
                     } else if let genre {
-                        grid(gallery.engine.pieces(genre: genre, gallery.taste)).padding(.top, 10)
+                        grid(gallery.engine.pieces(genre: genre, gallery.taste), from: "genre").padding(.top, 10)
                     } else {
                         rows
                     }
@@ -63,7 +63,7 @@ struct ShopView: View {
                     .submitLabel(.search)
                     .autocorrectionDisabled()
                     .focused($typing)
-                    .onSubmit { Track.event(.searched) }
+                    .onSubmit { countSearch() }
                     .accessibilityLabel("Search art")
                 if !text.isEmpty {
                     Button { text = "" } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .black)).frame(width: 44, height: 44).contentShape(.rect) }.accessibilityLabel("Clear")
@@ -115,17 +115,17 @@ struct ShopView: View {
             self.look = look
             picking = true
         }, openKept: { kept = $0 })
-        if let first = all.first { ArtRowView(row: first, show: { show($0) }, openSet: openSet) }
+        if let first = all.first { ArtRowView(row: first, show: { show($0, from: first.id) }, openSet: openSet) }
         if !gallery.deck.isOver { deckCard }
         if let hero = gallery.hero {
             RowTitle(title: "We’d hang this", why: nil, button: "Change room") { rooms = true }
-            Button { show(hero) } label: { heroCard(hero) }.buttonStyle(.plain).accessibilityLabel("\(hero.title), on a wall")
+            Button { show(hero, from: "hero") } label: { heroCard(hero) }.buttonStyle(.plain).accessibilityLabel("\(hero.title), on a wall")
         }
         ForEach(all.dropFirst()) { row in
             if row.id == "room" {
-                ArtRowView(row: row, button: "Change room", tapButton: { rooms = true }, show: { show($0) }, openSet: openSet)
+                ArtRowView(row: row, button: "Change room", tapButton: { rooms = true }, show: { show($0, from: row.id) }, openSet: openSet)
             } else {
-                ArtRowView(row: row, show: { show($0) }, openSet: openSet)
+                ArtRowView(row: row, show: { show($0, from: row.id) }, openSet: openSet)
             }
         }
     }
@@ -180,11 +180,18 @@ struct ShopView: View {
             Text("Showing \(answer.fixed.joined(separator: ", "))").font(.gabarito(15)).foregroundStyle(Look.quiet).padding(.horizontal, Look.side).padding(.top, 14)
         }
         RowTitle(title: headline(answer, exact.count), why: nil)
-        grid(exact)
+        grid(exact, from: "search")
         if !answer.near.isEmpty {
             if !exact.isEmpty { RowTitle(title: "Close enough", why: nil) }
-            grid(gallery.pieces(answer.near))
+            grid(gallery.pieces(answer.near), from: "search")
         }
+    }
+
+    /// How many they saw. Never what they typed.
+    private func countSearch() {
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        let answer = gallery.search.find(text, gallery.taste)
+        Track.event(.searched, ["found": affordable(gallery.pieces(answer.exact), under: answer.under).count])
     }
 
     private func affordable(_ art: [ArtPiece], under: Int?) -> [ArtPiece] {
@@ -209,18 +216,21 @@ struct ShopView: View {
     // MARK: Opening
 
     /// Swiping on from here goes through these first.
-    private func grid(_ art: [ArtPiece]) -> some View {
-        ArtGrid(art: art) { piece in show(piece, then: art.filter { $0.id != piece.id }) }
+    private func grid(_ art: [ArtPiece], from place: String) -> some View {
+        ArtGrid(art: art) { piece in show(piece, from: place, then: art.filter { $0.id != piece.id }) }
     }
 
-    private func show(_ piece: ArtPiece, then rest: [ArtPiece] = []) {
+    private func show(_ piece: ArtPiece, from place: String, then rest: [ArtPiece] = []) {
         typing = false
         gallery.note(.opened, piece)
-        Track.event(.artOpened, ["genre": piece.genres.first ?? ""])
+        Track.event(.artOpened, ["from": place, "genre": piece.genres.first ?? "none"])
         opened = Opened(art: [piece] + rest)
     }
 
-    private func openSet(_ pieces: [ArtPiece]) { opened = Opened(art: pieces, isSet: true) }
+    private func openSet(_ pieces: [ArtPiece]) {
+        Track.event(.setOpened, ["from": "shop"])
+        opened = Opened(art: pieces, isSet: true)
+    }
 }
 
 /// What the wall opens with: pieces to swipe through, with more like the first after them, or a set

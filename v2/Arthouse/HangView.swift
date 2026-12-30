@@ -39,7 +39,10 @@ struct HangView: View {
             guard hung else { return }
             for art in hanging.subjects.compactMap({ $0.art }) { gallery.note(.hung, art) }
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            Track.event(.cameraOpened, ["what": hanging.what])
+        }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
@@ -82,7 +85,10 @@ struct HangView: View {
                 HStack(spacing: 8) {
                     ForEach(shop.choices(hanging), id: \.self) { product in
                         let on = product.kind == hanging.product.kind && product.size == hanging.product.size
-                        Button { hanging.product = product } label: {
+                        Button {
+                            hanging.product = product
+                            if !on { Track.event(.sizePicked, hanging.trackFacts) }
+                        } label: {
                             Text("\(product.kind.name) \(product.size.name)").font(.gabarito(16, .extraBold))
                                 .padding(.horizontal, 14).frame(minHeight: 46)
                                 .background(on ? Look.button : Look.tile, in: .rect(cornerRadius: Look.small))
@@ -94,6 +100,7 @@ struct HangView: View {
                 }
             }
             Button(shop.total(hanging).map { "Get it, \(Shop.money($0))" } ?? "Use this size") {
+                Track.event(.getTapped, ["from": "camera", "what": hanging.what])
                 chosen()
                 dismiss()
             }
@@ -114,6 +121,7 @@ struct HangView: View {
     private func matchRoom() async {
         guard let image = await session.emptyPhoto()?.cgImage else { return }
         gallery.useRoom(image)
+        Track.event(.roomMatched)
         withAnimation { note = "Matched. Art for this room is in the shop." }
         try? await Task.sleep(for: .seconds(2.5))
         withAnimation { note = nil }

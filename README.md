@@ -163,6 +163,32 @@ Every tap that calls the server gets an ID. The phone and the server write it on
 - **Never in a log:** photos, tokens, keys, emails, names, addresses. Every line is cleaned on the phone and again on the server.
 - **Alerts:** `monitoring/setup.sh you@example.com` sets up an email for when calls fail. A paid order that can't be printed logs an error with `alert: paid-not-printed`, which needs its own log alert in Cloud Monitoring on `jsonPayload.alert="paid-not-printed"`.
 
+### What we count
+
+`TrackWords.swift` has the list of 38 events, `Track.swift` sends them to Google Analytics. Every event goes through one gate (`TrackFacts`): only known facts, and only numbers, yes or no, and short codes like `12x16`. A photo, a name, an address or anything typed can't pass; `tests/run.sh` checks that.
+
+| Path | Events in order. Where the count falls is where people leave |
+|---|---|
+| First open | `first_open` (Google's own), `pick_done` or `pick_skipped`, `art_opened` |
+| Art to a print | `art_opened`, `get_tapped`, `sizes_opened`, `buy_tapped`, `checkout_opened`, `print_ordered`. Left on the way: `checkout_left`, `checkout_expired` |
+| Their wall | `camera_opened`, `picture_hung`, `get_tapped` with `from: camera`. Trouble: `wall_missed`, `camera_trouble` |
+| Photo to a look | `look_card_tapped`, `photo_picked`, `looks_shown`, `look_yes_asked`, `look_yes`, `look_asked`, `look_made`, `sizes_opened` with `what: look`. Left: `look_skipped`, `look_cancelled`, `look_refused`, `look_failed`, `look_tries_out` |
+| What they like | `art_saved` (hearts and yeps), `art_not_my_style`, `deck_answer`, `deck_done`, `picture_shared`, `art_zoomed`, `room_matched`, `set_opened`, `searched` with how many it found |
+| What broke | `problem` with the step's name. The same step in Crashlytics has the reason. A crash is in Crashlytics |
+
+Test builds carry the user property `build: test`; leave them out of the numbers. `print_ordered` has `test: 1` when no money moved.
+
+**See it arrive.** Nothing here has been seen in the console yet (2026-12-30). Four checks, on a debug build:
+
+1. Is Google Analytics on for the Firebase project? Reads only: `curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: arthouse-571c6" https://firebase.googleapis.com/v1beta1/projects/arthouse-571c6/analyticsDetails`. An `analyticsProperty` in the answer means yes. If not, the owner turns it on in the console under Project settings, Integrations, because that accepts Google's terms.
+2. **Events:** launch with `-FIRDebugEnabled`, tap around, and look in the console under Analytics, DebugView. The debug build has another bundle ID than the one in `GoogleService-Info.plist`. If nothing shows up, that is the first thing to suspect: it then needs an iOS app of its own in the Firebase project.
+3. **A crash:** launch with `-crash` without the debugger, open the app again, and look in Crashlytics. The trace has to show file names and lines.
+4. **A failure:** launch with `-logtest`. The server has to be online for this one.
+
+For reports beyond event counts, register `from`, `what`, `kind`, `size`, `genre`, `look` and `step` as custom dimensions in Google Analytics, or they show only in DebugView.
+
+**App Store privacy.** `PrivacyInfo.xcprivacy` has what this adds: product interaction, device ID (the random number per install) and coarse location (Google works out the city from the internet address), all for analytics and not linked to a person; crash data and other diagnostics, linked, because a crash carries the ID of the last tap and an order carries it too. No tracking. The vendor ID and ad signals are off in `project.yml`.
+
 ## Security
 
 Checked 2026-12-30, before the first deploy. Version 2.0.0, nothing is live.

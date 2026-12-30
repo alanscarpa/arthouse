@@ -86,6 +86,7 @@ struct WallScreen: View {
             gallery.note(.looked, piece)
             acted = true
         }
+        Track.event(.zoomed, ["what": isSet ? "set" : "art"])
         zoom = ZoomStart(prints: (isSet ? art : [piece]).map { OnWall($0) }, first: n)
     }
 
@@ -158,7 +159,7 @@ struct WallScreen: View {
                     IconLabel(icon: "bubble.left.fill", words: "Ask the roommate")
                 }
                 .buttonStyle(IconButton())
-                Button(busy ? "One moment…" : shop.isOpen ? "Get it" : "Pick a size") { make { buying = $0 } }.buttonStyle(BigButton()).disabled(busy)
+                Button(busy ? "One moment…" : shop.isOpen ? "Get it" : "Pick a size") { get() }.buttonStyle(BigButton()).disabled(busy)
             }
         }
         .padding(.horizontal, Look.side)
@@ -272,6 +273,11 @@ struct WallScreen: View {
     private func say(_ words: String) { withAnimation { note = words } }
 
     // MARK: Your wall, and buying
+
+    private func get() {
+        Track.event(.getTapped, ["from": "wall", "what": isSet ? "set" : "art"])
+        make { buying = $0 }
+    }
 
     private func make(_ go: @escaping @MainActor (Ready) -> Void) {
         guard !busy, let piece else { return }

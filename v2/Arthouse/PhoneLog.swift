@@ -31,7 +31,8 @@ enum PhoneLog {
     /// Something the customer asked for didn't happen. As `trouble`, and counted in Crashlytics too.
     static func fail(_ step: String, _ error: Error? = nil, _ facts: [String: Any?] = [:], tap: String? = Trace.current) {
         trouble(step, error, facts, tap: tap)
-        guard Backend.isReady else { return }
+        guard Backend.isReady, !(error is CancellationError) else { return }
+        Track.problem(step, error)
         if let code = (error as? URLError)?.code, code == .notConnectedToInternet || code == .cancelled { return }
         var info: [String: Any] = LogText.facts(facts)
         if let error { info["error"] = LogText.reason(error) }

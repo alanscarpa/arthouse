@@ -1,5 +1,4 @@
 import DeviceCheck
-import FirebaseAnalytics
 import FirebaseAppCheck
 import FirebaseAuth
 import FirebaseCore
@@ -115,30 +114,5 @@ enum Backend {
 private final class AttestFactory: NSObject, AppCheckProviderFactory {
     func createProvider(with app: FirebaseApp) -> AppCheckProvider? {
         AppAttestProvider(app: app)
-    }
-}
-
-/// The few things worth counting. No photos, names or order numbers.
-enum Track {
-    enum Event: String {
-        case photoPicked = "photo_picked"
-        case artOpened = "art_opened"
-        case searched = "searched"
-        case hung = "picture_hung"
-        case shared = "picture_shared"
-        case sizesOpened = "sizes_opened"
-        case deckDone = "deck_done"
-        case checkoutOpened = "checkout_opened"
-        case ordered = "print_ordered"
-        case lookCardTapped = "look_card_tapped"
-        case lookAsked = "look_asked"
-        case lookMade = "look_made"
-        case lookRefused = "look_refused"
-        case lookTriesOut = "look_tries_out"
-    }
-
-    static func event(_ event: Event, _ facts: [String: Any] = [:]) {
-        guard Backend.isReady else { return }
-        Analytics.logEvent(event.rawValue, parameters: facts)
     }
 }

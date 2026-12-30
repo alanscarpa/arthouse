@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The four places in the app. The first open starts with "Tap 3 you'd actually hang".
 struct RootView: View {
-    enum Tab: Hashable { case shop, deck, saved, photo }
+    enum Tab: String { case shop, deck, saved, photo }
 
     @EnvironmentObject private var gallery: Gallery
     @EnvironmentObject private var looks: LookStudio
@@ -29,7 +29,7 @@ struct RootView: View {
             }
             .overlay(alignment: .bottom) {
                 if let news, let job = looks.job {
-                    Button { start = LookStart(photo: job.photo) } label: {
+                    Button { start = LookStart(photo: job.photo, isBack: true) } label: {
                         HStack(spacing: 12) {
                             Image(decorative: job.photo.shown, scale: 1).resizable().scaledToFill().frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 9))
                             Text(news).font(.gabarito(18, .extraBold))
@@ -47,6 +47,7 @@ struct RootView: View {
                 }
             }
             .fullScreenCover(item: $start) { LookFlow(start: $0) }
+            .onChange(of: tab) { _, now in Track.event(.tabOpened, ["tab": now.rawValue]) }
         } else {
             PickView(engine: gallery.engine).id(gallery.art.map(\.id)) // starts over when the server's art comes in
         }
@@ -86,7 +87,7 @@ struct PickView: View {
                 .padding(.vertical, 22)
             }
             HStack(spacing: 8) {
-                Button("Skip") { gallery.start(nil) }.buttonStyle(BigButton(kind: .page)).frame(width: 110)
+                Button("Skip") { skip() }.buttonStyle(BigButton(kind: .page)).frame(width: 110)
                 Button(pick.isDone ? "Show me" : "\(pick.toGo) to go") { done() }
                     .buttonStyle(BigButton())
                     .disabled(!pick.isDone)
@@ -126,7 +127,13 @@ struct PickView: View {
         withAnimation(.snappy) { pick.refresh() }
     }
 
+    private func skip() {
+        Track.event(.pickSkipped, ["count": pick.picked.count])
+        gallery.start(nil)
+    }
+
     private func done() {
+        Track.event(.pickDone, ["count": pick.picked.count])
         PhoneLog.step("picked three", ["pieces": pick.picked.joined(separator: " ")])
         withAnimation { gallery.start(pick) }
     }

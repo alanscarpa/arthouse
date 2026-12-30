@@ -13,6 +13,19 @@ for secret in ["Bearer abcdefghijklmnopqrstuvwx", "me.too@example.com", "sk_live
 }
 check(LogText.newTapID().count == 12, "tap ID")
 
+// What we count carries nothing private.
+let names = TrackEvent.allCases.map(\.rawValue)
+check(Set(names).count == names.count, "every event has its own name")
+for name in names {
+    check(name.range(of: "^[a-z][a-z_]{0,39}$", options: .regularExpression) != nil, "Google takes this name: \(name)")
+    check(!["firebase_", "google_", "ga_"].contains { name.hasPrefix($0) }, "not one of Google's own: \(name)")
+}
+let facts = TrackFacts.clean(["size": "12x16", "test": true, "count": -4, "dollars": 39, "genre": "Me@example.com", "look": "on the moon with Sam", "name": "Sam", "photo": Data([1, 2])])
+check(facts.count == 6 && facts["name"] == nil && facts["photo"] == nil, "facts nobody asked for are dropped: \(facts)")
+check(facts["size"] as? String == "12x16" && facts["test"] as? Int == 1 && facts["count"] as? Int == 0 && facts["dollars"] as? Int == 39, "codes and numbers stay")
+check(facts["genre"] as? String == "other" && facts["look"] as? String == "other", "anything typed becomes other")
+check(TrackFacts.code("payment page not opened") == "payment-page-not-opened" && TrackFacts.isCode(TrackFacts.code("GET v1/orders: refused")), "a step as a code")
+
 // How a photo fits a print.
 let tall = PhotoFit.crop(photoWidth: 3000, photoHeight: 4000, shape: 12.0 / 16)
 check(tall == PhotoFit.Crop(x: 0, y: 0, width: 1, height: 1), "same shape: nothing cut")

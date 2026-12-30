@@ -9,6 +9,7 @@ struct ArthouseApp: App {
 
     init() {
         Backend.configure()
+        Track.start()
         PhoneLog.start()
         _gallery = StateObject(wrappedValue: Gallery())
     }

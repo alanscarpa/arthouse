@@ -126,6 +126,7 @@ final class Shop: ObservableObject {
             catalog = try JSONDecoder().decode(Catalog.self, from: try await Backend.call("GET", "v1/catalog"))
         } catch {
             PhoneLog.step("shop stays closed", ["error": LogText.reason(error)])
+            Track.problem("shop stays closed", error)
         }
         practice()
     }
@@ -182,7 +183,7 @@ final class Shop: ObservableObject {
             PhoneLog.fail("payment page from somewhere else")
             throw Backend.Failure.said(0, "Something went wrong. Nothing was charged.")
         }
-        Track.event(.checkoutOpened, ["count": subjects.count, "kind": product.kind.id, "size": product.size.id])
+        Track.event(.checkoutOpened, hanging.trackFacts)
         return (order.id, checkout.url)
     }
 }

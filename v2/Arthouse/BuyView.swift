@@ -45,7 +45,10 @@ struct BuyView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                Stage(room: gallery.room, prints: prints, product: hanging.product, lower: 14, tap: { zoom = ZoomStart(prints: prints, first: $0) })
+                Stage(room: gallery.room, prints: prints, product: hanging.product, lower: 14, tap: { n in
+                    Track.event(.zoomed, ["what": hanging.what])
+                    zoom = ZoomStart(prints: prints, first: n)
+                })
                     .frame(height: 340)
                     .contentShape(.rect)
                     .gesture(art == nil && !hanging.isSet && !showsBefore ? slide : nil)
@@ -56,6 +59,7 @@ struct BuyView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ArtRowView(row: ArtRow(id: "like", title: "More like this", why: nil, pieces: like.map(\.id)), show: { piece in
                             gallery.note(.opened, piece)
+                            Track.event(.artOpened, ["from": "more-like-this", "genre": piece.genres.first ?? "none"])
                             more = Opened(art: [piece])
                         }, openSet: { _ in })
                     }
@@ -81,7 +85,7 @@ struct BuyView: View {
         .onAppear {
             let choices = shop.choices(hanging)
             if !choices.contains(hanging.product), let usual = shop.usual(hanging) { hanging.product = usual }
-            Track.event(.sizesOpened)
+            Track.event(.sizesOpened, ["what": hanging.what])
         }
     }
 
@@ -241,6 +245,7 @@ struct BuyView: View {
     }
 
     private func pay() async {
+        Track.event(.buyTapped, hanging.trackFacts.merging(["test": shop.isTest]) { _, new in new })
         if shop.isPractice { practising = true; return }
         busy = true
         defer { busy = false }
@@ -269,6 +274,7 @@ struct BuyView: View {
             if order.isOver {
                 self.order = nil
                 paying = nil
+                Track.event(.checkoutExpired)
                 Task { // its own, since this one ends with the sheet
                     try? await Task.sleep(for: .seconds(0.5))
                     trouble = "That payment page ran out of time. Nothing was charged. Tap Buy to try again."
@@ -278,17 +284,28 @@ struct BuyView: View {
         }
     }
 
-    /// They closed the payment page. Maybe right after paying.
+    /// They closed the payment page. Maybe right after paying, and our server hears that from Stripe a
+    /// moment later, so this asks a few times before it counts them as gone.
     private func lastLook() async {
-        guard let id = order, let order = try? await shop.order(id), order.isPaid else { return }
-        finish(test: order.test)
+        guard let id = order else { return }
+        for turn in 0..<5 {
+            if turn > 0 { try? await Task.sleep(for: .seconds(2)) }
+            guard order == id else { return } // done, or they tapped Buy again
+            guard let now = try? await shop.order(id), order == id else { continue }
+            if now.isPaid { return finish(test: now.test) }
+            if now.isOver {
+                order = nil
+                return Track.event(.checkoutExpired)
+            }
+        }
+        Track.event(.checkoutLeft, hanging.trackFacts)
     }
 
     private func finish(test: Bool) {
-        guard done == nil, order != nil || shop.isPractice else { return }
+        guard done == nil, order != nil || practising else { return }
         order = nil
         for art in hanging.subjects.compactMap({ $0.art }) { gallery.note(.ordered, art) }
-        Track.event(.ordered, ["count": hanging.subjects.count])
+        Track.event(.ordered, hanging.trackFacts.merging(["dollars": (total ?? 0) / 100, "test": test]) { _, new in new })
         paying = nil
         practising = false
         Task { await looks.load() } // a print brings more tries
@@ -341,6 +358,7 @@ struct SizePicker: View {
         let price = shop.total(hanging.subjects.map { _ in product }).map { Shop.money($0) }
         return Button {
             hanging.product = Product(kind: product.kind, size: product.size, frame: hanging.product.frame)
+            if !on { Track.event(.sizePicked, hanging.trackFacts) }
             picked()
         } label: {
             VStack(spacing: 10) {

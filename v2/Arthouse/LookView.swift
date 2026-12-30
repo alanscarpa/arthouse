@@ -304,6 +304,8 @@ struct LookStart: Identifiable {
     let id = UUID()
     let photo: Picture
     var look: String?
+    /// Opened from "Your pic is ready": no new photo.
+    var isBack = false
     /// One they made before: opens on the wall.
     var made: LookStudio.Made?
 }
@@ -372,6 +374,7 @@ struct LookFlow: View {
             guard !hasBegun else { return }
             hasBegun = true
             if let made = start.made { return hang(made) }
+            if !start.isBack { Track.event(.looksShown, ["from": start.look == nil ? "photo" : "card"]) }
             if studio.isOn, job == nil, let look = studio.menu?.looks.first(where: { $0.id == start.look }) { choose(.ready(look)) }
         }
         .onDisappear { studio.isWatched = false }
@@ -384,7 +387,13 @@ struct LookFlow: View {
 
     private func choose(_ choice: LookChoice) {
         typing = false
-        if !studio.isOn { notYet = true } else if studio.isMaking { isBusy = true } else if studio.left == 0 { noTries = true } else if studio.hasAgreed { studio.start(photo, choice) } else { asking = choice }
+        if !studio.isOn { notYet = true } else if studio.isMaking { isBusy = true } else if studio.left == 0 {
+            Track.event(.lookTriesOut)
+            noTries = true
+        } else if studio.hasAgreed { studio.start(photo, choice) } else {
+            Track.event(.lookYesAsked)
+            asking = choice
+        }
     }
 
     private func hangAsIs() {
@@ -405,7 +414,7 @@ struct LookFlow: View {
                     Button("Close", systemImage: "chevron.left") { dismiss() }.labelStyle(.iconOnly).buttonStyle(Pill())
                     Text("Your pic").headline(34)
                 }
-                Button { hangAsIs() } label: {
+                Button { Track.event(.lookSkipped); hangAsIs() } label: {
                     HStack(spacing: 16) {
                         Image(decorative: photo.shown, scale: 1).resizable().scaledToFit().frame(maxWidth: 112, maxHeight: 112)
                             .shadow(color: .black.opacity(0.25), radius: 5, y: 4)

@@ -115,6 +115,7 @@ final class WallSession: NSObject, ObservableObject {
             words = error.message
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
             PhoneLog.step("wall not found", ["way": guide.name, "why": error])
+            Track.event(.wallMissed, ["way": TrackFacts.code(guide.name)])
         case .success(let spot):
             plane = spot.plane
             group.setPosition(spot.place, relativeTo: nil)
@@ -125,7 +126,7 @@ final class WallSession: NSObject, ObservableObject {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             let away = spot.plane.distance(from: WallMath.cameraPosition(frame))
             PhoneLog.step("hung", ["way": guide.name, "meters away": String(format: "%.2f", away), "seconds": Int(Date().timeIntervalSince(openedAt)), "pictures": prints.filter(\.isEnabled).count])
-            Track.event(.hung, ["way": guide.name])
+            Track.event(.hung, ["way": TrackFacts.code(guide.name), "count": prints.filter(\.isEnabled).count, "seconds": Int(Date().timeIntervalSince(openedAt))])
         }
     }
 
@@ -187,6 +188,7 @@ extension WallSession: ARSessionDelegate {
         MainActor.assumeIsolated {
             PhoneLog.fail("camera stopped", error)
             let denied = (error as? ARError)?.code == .cameraUnauthorized
+            Track.event(.cameraTrouble, ["step": denied ? "not-allowed" : "stopped"])
             trouble = denied ? "Arthouse needs the camera to show your wall. Turn it on in Settings." : "The camera stopped. Go back and try again."
         }
     }

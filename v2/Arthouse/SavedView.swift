@@ -27,7 +27,10 @@ struct SavedView: View {
                 if gallery.savedPieces.isEmpty, looks.kept.isEmpty {
                     Text("Nothing yet. Tap the heart on anything you’d hang.").font(.gabarito(17)).foregroundStyle(Look.quiet).padding(.horizontal, Look.side)
                 }
-                ArtGrid(art: gallery.savedPieces) { piece in opened = Opened(art: [piece] + gallery.savedPieces.filter { $0.id != piece.id }) }
+                ArtGrid(art: gallery.savedPieces) { piece in
+                    Track.event(.artOpened, ["from": "saved", "genre": piece.genres.first ?? "none"])
+                    opened = Opened(art: [piece] + gallery.savedPieces.filter { $0.id != piece.id })
+                }
             }
             .padding(.vertical, 14)
         }

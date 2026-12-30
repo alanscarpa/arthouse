@@ -61,7 +61,7 @@ struct SettingsView: View {
                 Section {
                     Button("Forget what I like", role: .destructive) { asking = true }
                 } footer: {
-                    Text("Arthouse learns your style from what you open, hang and save. That stays on this phone.")
+                    Text("Arthouse learns your style from what you open, hang and save. What it learns stays on this phone.")
                 }
                 if looks.hasAgreed {
                     Section {
