@@ -1,0 +1,84 @@
+// Stand-ins for Stripe, the printer and the file store. The database is the real Firestore emulator.
+import { initializeApp, getApps } from 'firebase-admin/app';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import sharp from 'sharp';
+import { createOrders } from '../orders.js';
+import { pricesFrom } from '../catalog.js';
+import { setSink } from '../log.js';
+
+export const PRICES = pricesFrom('8x10=1000,12x16=2000,18x24=3000,24x36=4000'); // made up for the tests
+
+if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Run with the Firestore emulator (README, "Tests")');
+if (!getApps().length) initializeApp({ projectId: 'demo-arthouse' });
+export const db = getFirestore();
+
+export const lines = [];
+setSink((severity, line) => lines.push(line));
+
+/** A real JPEG with a location in it. */
+export async function jpeg(width, height) {
+  return sharp({ create: { width, height, channels: 3, background: '#7a9' } })
+    .jpeg({ quality: 60 })
+    .withExif({ IFD0: { Copyright: 'SECRET-EXIF' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '40/1 12/1 34/1' } })
+    .toBuffer();
+}
+
+export const HOME = { line1: '12 Secret Street', line2: 'Apt 4', city: 'Neptune', state: 'NJ', postal_code: '07753', country: 'US' };
+
+export function shop({ live = false, limits = {}, printer = {}, tax = false } = {}) {
+  let clock = Date.now();
+  const files = new Map();
+  const bucket = {
+    file: (path) => ({
+      save: async (bytes) => { files.set(path, bytes); },
+      delete: async () => { files.delete(path); },
+    }),
+  };
+  const sessions = new Map();
+  const asked = [];
+  const stripe = { checkout: { sessions: {
+    create: async (body) => {
+      asked.push(body);
+      const id = `cs_test_${Math.random().toString(36).slice(2)}`;
+      const session = { id, url: `https://checkout.stripe.com/c/pay/${id}`, status: 'open', livemode: live, body };
+      sessions.set(id, session);
+      return session;
+    },
+    retrieve: async (id) => sessions.get(id),
+  } } };
+  const sent = [];
+  const press = {
+    name: 'test', find: async () => null, get: async () => ({ status: 'printing', said: 'passed', tracking: null }),
+    create: async (order) => { sent.push(order); return `g-${order.id}`; },
+    ...printer,
+  };
+  const orders = createOrders({
+    db, bucket, stripe, printer: press, live, tax, prices: PRICES, FieldValue,
+    limits: { orders: { person: 10, everyone: 1000, ...limits } },
+    urls: { paid: 'https://x.test/paid', back: 'https://x.test/back', photo: async (path) => `https://files.test/${path}?sig=SECRET-SIGNATURE` },
+    now: () => clock,
+  });
+  const paidEvent = (id, session, change = {}) => ({
+    type: 'checkout.session.completed', livemode: live,
+    data: { object: {
+      id: session, metadata: { orderId: id }, payment_status: 'paid', currency: 'usd', amount_subtotal: sessions.get(session)?.body.line_items[0].price_data.unit_amount,
+      payment_intent: `pi_${id}`, customer_details: { email: 'secret.buyer@example.com' }, collected_information: { shipping_details: { name: 'Secret Buyer', address: HOME } }, ...change,
+    } },
+  });
+  /** An order up to the payment page. */
+  const toCheckout = async (uid, want = { size: '12x16', frame: 'black', landscape: false }) => {
+    const { id } = await orders.create(uid, want, 'tap-12345678');
+    await orders.photo(uid, id, await jpeg(...(want.landscape ? [2400, 1800] : [1800, 2400])));
+    await orders.checkout(uid, id);
+    return { id, session: (await db.doc(`orders/${id}`).get()).get('stripe').session };
+  };
+  const toPaid = async (uid, want) => {
+    const { id, session } = await toCheckout(uid, want);
+    await orders.stripeEvent(paidEvent(id, session));
+    return { id, session };
+  };
+  return { orders, files, sessions, asked, sent, paidEvent, toCheckout, toPaid, wait: (ms) => { clock += ms; }, status: async (id) => (await db.doc(`orders/${id}`).get()).get('status'), doc: async (id) => (await db.doc(`orders/${id}`).get()).data() };
+}
+
+export const person = () => `u${Math.random().toString(36).slice(2, 10)}`;
+export const refused = (status, reason) => (error) => error.status === status && (!reason || error.reason === reason);

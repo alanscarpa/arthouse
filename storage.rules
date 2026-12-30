@@ -1,0 +1,10 @@
+rules_version = '2';
+
+// Closed. Photos for an order go through functions/, which counts, measures and cleans them.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

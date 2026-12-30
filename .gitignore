@@ -68,3 +68,13 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots
 fastlane/test_output
+# 2.0: the app in v2/ and its server in functions/
+node_modules/
+.env
+.env.*
+*.p8
+v2/Arthouse/Info.plist
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
