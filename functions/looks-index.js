@@ -28,7 +28,7 @@ const LOOK_MODEL = defineString('LOOK_MODEL', { default: 'blackforestlabs/flux-3
 const LOOK_MODEL_MORE = defineString('LOOK_MODEL_MORE', { default: '{}' }); // settings that go along, as JSON: {"num_inference_steps":40}
 const LOOK_KIDS_MODEL = defineString('LOOK_KIDS_MODEL', { default: 'fal-ai/qwen-image-edit-2511' }); // and for photos with kids: the terms of the other one's maker forbid those
 const LOOK_KIDS_MODEL_MORE = defineString('LOOK_KIDS_MODEL_MORE', { default: '{}' });
-const LOOK_CHECK_MODEL = defineString('LOOK_CHECK_MODEL', { default: 'nvidia/nemotron-3-5-super/vision' }); // look-fal.js says what these do
+const LOOK_CHECK_MODEL = defineString('LOOK_CHECK_MODEL', { default: '' }); // look-fal.js says what these do. fal retired the one we had, so this has to be picked
 const LOOK_SECOND_MODEL = defineString('LOOK_SECOND_MODEL', { default: 'nvidia/nemotron-3-nano-omni/vision' });
 const LOOK_YOUNG_MODEL = defineString('LOOK_YOUNG_MODEL', { default: 'fal-ai/moondream3-preview/query' });
 const LOOK_KIDS = defineString('LOOK_KIDS', { default: 'no' }); // ready: photos with kids too, when the menu has `guardian`
@@ -46,6 +46,7 @@ function getLooks() {
   const which = LOOKS.value();
   if (!['off', 'pretend', 'fal'].includes(which)) throw new HttpError(500, 'Something went wrong on our side', { detail: `LOOKS is "${which}"` });
   if (which === 'fal' && ![LOOK_MODEL, LOOK_KIDS_MODEL, LOOK_CHECK_MODEL, LOOK_SECOND_MODEL, LOOK_YOUNG_MODEL].every((m) => m.value())) throw new HttpError(500, 'Something went wrong on our side', { detail: 'one of the LOOK_ models is empty' });
+  if (which === 'fal' && LOOK_CHECK_MODEL.value() === LOOK_SECOND_MODEL.value()) throw new HttpError(500, 'Something went wrong on our side', { detail: 'the two checkers have to be different models' });
   const live = SELLING.value() === 'live';
   if (live && which === 'pretend') throw new HttpError(500, 'Something went wrong on our side', { detail: 'LOOKS is pretend while SELLING is live' });
   const maker = which === 'fal'
@@ -74,7 +75,7 @@ function getLooks() {
 }
 
 export const looks = onRequest(
-  { region: REGION, secrets: [FAL_KEY, DEVICE_KEY], memory: '1GiB', timeoutSeconds: 240, maxInstances: 3, concurrency: 4, invoker: 'public' },
+  { region: REGION, secrets: [FAL_KEY, DEVICE_KEY], memory: '1GiB', timeoutSeconds: 300, maxInstances: 3, concurrency: 4, invoker: 'public' },
   traced('looks', createLooksApi({
     looks: getLooks,
     link: (file) => `https://firebasestorage.googleapis.com/v0/b/${getStorage().bucket().name}/o/${encodeURIComponent(`look-menu/${file}`)}?alt=media`,

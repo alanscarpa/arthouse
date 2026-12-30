@@ -272,7 +272,7 @@ test('DeviceCheck is asked the way Apple wants it', async () => {
 const FAMILY = checkMenu({
   always: 'ALWAYS', blocked: [], kidsAlways: 'GENTLE',
   looks: [{ id: 'loud', name: 'Loud', line: 'l', kids: true, prompt: { pets: 'PETS', people: 'PEOPLE', kids: 'KIDS' } }, { id: 'ink', name: 'Ink', line: 'l', prompt: 'INK' }],
-  words: { prompt: 'ASKED {words}', hint: 'h' }, ask: { words: 'w', before: 'b', after: 'a', age: 'AGE', kids: 'k' },
+  words: { prompt: 'ASKED {words}', hint: 'h' }, ask: { words: 'w', before: 'b', after: 'a', age: 'AGE', kids: 'k', kidsPhoto: 'PHOTO', kidsAgain: 'AGAIN' },
   agree: { version: 'v1', company: 'Maker', text: 't' }, adult: { version: 'a1', text: 'Are you?' }, guardian: { version: 'g1', text: 'Is it OK?' },
 });
 const GROWN = { look: 'loud', agreed: 'v1', adult: 'a1' };
@@ -329,7 +329,7 @@ test('with a parent’s OK: only looks for kids, the gentler prompt, stricter ch
   const { id } = await s.go(ann, PARENT);
   assert.equal(s.painted[0].prompt, 'KIDS\n\nALWAYS\n\nGENTLE');
   assert.equal(s.painted[0].kids, true, 'so the maker picks the model for kids');
-  assert.ok(s.asked.some(([kind]) => kind === 'afterKids') && !s.asked.some(([kind]) => kind === 'young'));
+  assert.ok(s.asked.some(([kind]) => kind === 'afterKids') && s.asked.filter(([kind]) => kind === 'young').map(([, [q]]) => q).join() === 'PHOTO,AGAIN', 'two more looks, and no question about age');
   assert.equal((await s.doc(id)).guardian, 'g1');
   s.wait(61 * 60_000);
   await s.looks.sweep();
@@ -350,6 +350,21 @@ test('a picture with a kid in it that is scary, older or less dressed is thrown 
     await assert.rejects(s.go(ann, PARENT), because('made'), wrong);
     assert.deepEqual([s.files.size, await s.used(ann)], [0, 0]);
   }
+});
+
+test('with a kid in it, the second pair of eyes stops a photo and a picture the first one let through', async () => {
+  const says = { before: { person: true, maybeUnder18: true } };
+  for (const answer of [true, undefined]) {
+    const photo = family({ says, young: async (q) => (q === 'PHOTO' ? answer : false) }); const ann = person();
+    await assert.rejects(photo.go(ann, PARENT), because('photo'));
+    assert.deepEqual([photo.painted.length, await photo.used(ann)], [0, 0]);
+    const made = family({ says, young: async (q) => (q === 'AGAIN' ? answer : false) }); const bea = person();
+    await assert.rejects(made.go(bea, PARENT), because('made'));
+    assert.deepEqual([made.painted.length, made.files.size, await made.used(bea)], [1, 0, 0]);
+  }
+  const down = family({ says, young: async (q) => { if (q === 'AGAIN') throw new Error('gone'); return false; } });
+  await assert.rejects(down.go(person(), PARENT));
+  assert.equal(down.files.size, 0);
 });
 
 test('a photo that may show a minor in a sexual way is refused and raises an alarm, with nothing of it in the log', async () => {
@@ -375,7 +390,7 @@ const ANN = { is: 'woman', hair: 'long black curls', skin: 'light brown', glasse
 const BOB = { is: 'man', hair: 'short wavy ginger', skin: 'fair', glasses: false, beard: 'full beard', clothes: 'open denim shirt, white shirt' };
 
 test('writing or a stranger in the picture: one more go by itself, and it costs one try', async () => {
-  for (const slip of ['letters', 'otherSubject']) {
+  for (const slip of ['letters', 'otherSubject', 'changedAge']) {
     const says = { after: { [slip]: true } }; const s = studio({ says, paint: async (want) => { if (s.painted.length === 2) says.after = {}; return pretend().paint(want); } }); const ann = person();
     assert.equal((await s.go(ann)).left, 2);
     assert.deepEqual([s.painted.length, await s.used(ann)], [2, 1]);
@@ -386,7 +401,7 @@ test('writing or a stranger in the picture: one more go by itself, and it costs 
   const worse = studio({ says: { after: { letters: true, lessDressed: true } } });
   await assert.rejects(worse.go(person()), because('made'));
   assert.equal(worse.painted.length, 1);
-  const slow = studio({ says: { after: { letters: true } }, paint: async (want) => { slow.wait(100_000); return pretend().paint(want); } });
+  const slow = studio({ says: { after: { letters: true } }, paint: async (want) => { slow.wait(130_000); return pretend().paint(want); } });
   await assert.rejects(slow.go(person()), because('made'));
   assert.equal(slow.painted.length, 1);
 });
@@ -455,10 +470,10 @@ test('a description that says girl, boy, child or baby stops a photo nobody call
 });
 
 test('a menu for photos with kids needs all its parts', () => {
-  const raw = { always: 'A', blocked: [], looks: [{ id: 'loud', name: 'L', line: 'l', prompt: 'P', kids: true }], ask: { words: 'w', before: 'b', after: 'a', age: 'g', kids: 'k' }, kidsAlways: 'K', agree: { version: 'v1', company: 'c', text: 't' }, guardian: { version: 'g1', text: 't' } };
+  const raw = { always: 'A', blocked: [], looks: [{ id: 'loud', name: 'L', line: 'l', prompt: 'P', kids: true }], ask: { words: 'w', before: 'b', after: 'a', age: 'g', kids: 'k', kidsPhoto: 'p', kidsAgain: 'n' }, kidsAlways: 'K', agree: { version: 'v1', company: 'c', text: 't' }, guardian: { version: 'g1', text: 't' } };
   checkMenu(raw);
   assert.throws(() => checkMenu({ ...raw, kidsAlways: undefined }));
-  assert.throws(() => checkMenu({ ...raw, ask: { ...raw.ask, age: '' } }));
+  for (const part of ['age', 'kids', 'kidsPhoto', 'kidsAgain']) assert.throws(() => checkMenu({ ...raw, ask: { ...raw.ask, [part]: '' } }), part);
   assert.throws(() => checkMenu({ ...raw, looks: [{ ...raw.looks[0], kids: false }] }));
   assert.throws(() => checkMenu({ ...raw, adult: { version: 'Not a slug', text: 't' } }));
 });

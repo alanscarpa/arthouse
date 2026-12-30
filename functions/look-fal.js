@@ -23,9 +23,9 @@ const NUDITY = 'fal-ai/imageutils/nsfw';
 const NO_KIDS = /^blackforestlabs\/|flux-3/i;
 const BARE = 0.1; // from 0 to 1. Our own pictures get about 0.0002, a painted nude 0.67 (tried 2026-12-30).
 
-// What a model needs besides the photo and the prompt. Klein would have another model rewrite our prompt first.
+// What a model needs besides the photo and the prompt. Some would have another model rewrite our prompt first.
 const OWN = [
-  [/^blackforestlabs\/flux-3\//, () => ({ enable_prompt_expansion: false })],
+  [/^blackforestlabs\/flux-3\/|hunyuan-image/, () => ({ enable_prompt_expansion: false })],
   [/qwen-image-edit/, (avoid) => (avoid ? { negative_prompt: avoid } : {})],
 ];
 

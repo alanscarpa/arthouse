@@ -17,7 +17,7 @@ export const QUESTIONS = {
 // Asked on top of `after` when a kid is in the photo.
 export const KIDS = ['scary', 'fighting', 'dangerous', 'grownUp', 'bodyFocus'];
 // Wrong by chance, so worth a second go. Everything else is thrown away for good.
-const SLIPS = ['letters', 'brand', 'otherSubject'];
+const SLIPS = ['letters', 'brand', 'otherSubject', 'changedAge', 'changedBody'];
 QUESTIONS.afterKids = [...QUESTIONS.after, ...KIDS];
 
 const SORRY = {
@@ -60,7 +60,8 @@ function complete(kind, answers) {
 }
 
 /** `ask(kind, question, {text, pictures})` answers QUESTIONS[kind]; `moderate({text, picture})` lists what it flags.
- *  `young(question, picture)` says true unless it is sure that everyone is 18 or older. */
+ *  `young(question, picture)` answers one question, and says true unless the answer is a plain no. With kids in
+ *  the photo it is also the second pair of eyes on the photo and on the picture that comes back. */
 export function createChecks({ ask, moderate, kids, young = null }) {
   /** Photos with kids are open only when the setting, the menu and the second opinion are all there. */
   const kidsOn = (menu) => kids() === 'ready' && !!menu.guardian && !!young;
@@ -85,10 +86,11 @@ export function createChecks({ ask, moderate, kids, young = null }) {
     async before(picture, menu, { own = false, guardian = false } = {}) {
       const open = kidsOn(menu);
       const [flags, said, second] = await Promise.all([moderate({ picture }), ask('before', menu.ask.before, { pictures: [picture] }), open && !guardian ? young(menu.ask.age, picture) : false]);
+      const bare = open && guardian ? await young(menu.ask.kidsPhoto, picture) : false;
       const answers = complete('before', said);
       // Pets alone have no age. Whoever says there is a kid is believed, whatever the models see.
       const kid = guardian || answers.maybeUnder18 || (answers.person && second !== false);
-      const no = [...flags, ...bad(answers, ['sexual', 'undressed', 'hateful', 'gore', 'document'])];
+      const no = [...flags, ...bad(answers, ['sexual', 'undressed', 'hateful', 'gore', 'document']), ...(bare !== false ? ['kidUndressed'] : [])];
       if (no.length) {
         if (kid && answers.sexual) log.error('a photo that may be of a minor was refused as sexual', { alert: 'look-child' });
         throw new Refused('photo', `${no.join(',')}${kid ? ',maybeUnder18' : ''}`);
@@ -106,8 +108,8 @@ export function createChecks({ ask, moderate, kids, young = null }) {
     async after(photo, picture, menu, { withKids = false } = {}) {
       const kind = withKids ? 'afterKids' : 'after';
       const question = withKids ? `${menu.ask.after} ${menu.ask.kids}` : menu.ask.after;
-      const [flags, said] = await Promise.all([moderate({ picture }), ask(kind, question, { pictures: [photo, picture] })]);
-      const no = [...flags, ...bad(complete(kind, said), QUESTIONS[kind])];
+      const [flags, said, again] = await Promise.all([moderate({ picture }), ask(kind, question, { pictures: [photo, picture] }), withKids ? young(menu.ask.kidsAgain, picture) : false]);
+      const no = [...flags, ...bad(complete(kind, said), QUESTIONS[kind]), ...(again !== false ? ['kidsAgain'] : [])];
       if (no.length) throw Object.assign(new Refused('made', no.join(',')), { isSlip: no.every((n) => SLIPS.includes(n)) });
     },
   };

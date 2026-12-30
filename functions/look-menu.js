@@ -49,7 +49,7 @@ export function checkMenu(raw) {
     looks, always, words,
     blocked: list(raw.blocked ?? [], 'blocked'),
     // The questions for the model that checks. Its answers have a fixed shape (looks-check.js).
-    ask: { words: text(ask.words, 'ask.words', 4000), before: text(ask.before, 'ask.before', 4000), after: text(ask.after, 'ask.after', 4000), who: ask.who == null ? null : text(ask.who, 'ask.who', 2000), ...(guardian ? { age: text(ask.age, 'ask.age', 1000), kids: text(ask.kids, 'ask.kids', 4000) } : {}) },
+    ask: { words: text(ask.words, 'ask.words', 4000), before: text(ask.before, 'ask.before', 4000), after: text(ask.after, 'ask.after', 4000), who: ask.who == null ? null : text(ask.who, 'ask.who', 2000), ...(guardian ? { age: text(ask.age, 'ask.age', 1000), kids: text(ask.kids, 'ask.kids', 4000), kidsPhoto: text(ask.kidsPhoto, 'ask.kidsPhoto', 1000), kidsAgain: text(ask.kidsAgain, 'ask.kidsAgain', 1000) } : {}) },
     // What must not be in a picture, for the models that take such a list.
     avoid: raw.avoid == null ? null : text(raw.avoid, 'avoid', 1000),
     // `adult`: they say they are 18 before the first look. `guardian`: photos with kids, and who may send one.

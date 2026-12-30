@@ -114,6 +114,8 @@ test('fal: a photo with a kid goes to its own model, never to the other one', as
     await assert.rejects(fal({ ...set, kidsModel }).paint({ ...want, kids: true }), refused(502), 'not even when the settings say so');
   }
   assert.equal(calls.length, 2);
+  await fal({ ...set, kidsModel: 'fal-ai/hunyuan-image/v3/instruct/edit' }).paint({ ...want, kids: true });
+  assert.deepEqual([calls[2][1].enable_prompt_expansion, calls[2][1].image_urls.length], [false, 1]);
 });
 
 test('fal: describes a photo with the checker, and a broken answer never shows in the error', async () => {

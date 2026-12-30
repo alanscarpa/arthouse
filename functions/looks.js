@@ -25,8 +25,9 @@ const DAY = 24 * HOUR;
 export const KEEP_HOURS = 24;
 export const KEEP_REPORTED_DAYS = 7;
 // With kids in it a picture is only kept in case the connection dropped, or for a person to look at a report.
-// A second go has to end before the phone stops waiting.
-const TIME_FOR_ANOTHER = 90_000;
+// A second go has to end before this function is stopped, at 300 seconds. The model for kids takes over a
+// minute. A phone that stopped waiting asks what became of its picture.
+const TIME_FOR_ANOTHER = 120_000;
 export const KEEP_KIDS_HOURS = 1;
 export const KEEP_KIDS_REPORTED_HOURS = 24;
 const WAIT = 15 * 60_000; // for the photo
@@ -241,7 +242,7 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
         };
         let again = false;
         const { made, tokens } = await paint().catch((error) => {
-          // Writing or a stranger slipped in: chance, so one more go. Anything worse stays a no.
+          // Writing, a stranger or a wrong face slipped in: chance, so one more go, checked just the same. Anything worse stays a no.
           if (!error.isSlip || now() - began > TIME_FOR_ANOTHER) throw error;
           log.info('photo look painted again', { lookId: id, look: doc.get('look'), because: error.why });
           again = true;

@@ -62,7 +62,7 @@ const api = createLooksApi({
 });
 
 export const looks = onRequest(
-  { region: REGION, secrets: [FAL_KEY], memory: '1GiB', timeoutSeconds: 240, maxInstances: 1, concurrency: 4, invoker: 'public' },
+  { region: REGION, secrets: [FAL_KEY], memory: '1GiB', timeoutSeconds: 300, maxInstances: 1, concurrency: 4, invoker: 'public' },
   traced('looks', async (req, res) => {
     // Our own sample pictures, the ones that are in the app too. Open to anyone.
     const [, file] = (req.method === 'GET' && SAMPLES.exec(req.path)) || [];
