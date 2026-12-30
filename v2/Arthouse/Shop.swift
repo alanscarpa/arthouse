@@ -128,6 +128,7 @@ final class Shop: ObservableObject {
             var want: [String: Any] = ["kind": item.product.kind.id, "size": item.product.size.id]
             if item.product.kind == .framed { want["frame"] = item.product.frame.id }
             if let art = item.subject.art { want["art"] = art.id } else { want["landscape"] = item.subject.landscape }
+            if item.subject.look != nil { want["look"] = true }
             return want
         }
         // The server makes the print files of our own art in this call, which takes it a while.

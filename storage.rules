@@ -7,5 +7,9 @@ service firebase.storage {
     match /art/{id}/{file} {
       allow get: if file in ['view.jpg', 'thumb.jpg'];
     }
+    // Our own before and after samples for the photo looks. What people make is under looks/, closed.
+    match /look-menu/{file} {
+      allow get: if true;
+    }
   }
 }

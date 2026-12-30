@@ -17,6 +17,9 @@ struct Picture: Identifiable {
     let width: Int
     let height: Int
     let shown: CGImage
+    /// The name of the look, when this picture was made by our server from someone's photo. It is flat
+    /// art, so it may be printed bigger than a photo with as many pixels (LEAST_LOOK_DPI in functions/photo.js).
+    var look: String?
     private let original: Data
 
     /// Slow for big photos; call it off the main thread.

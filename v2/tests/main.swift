@@ -20,6 +20,8 @@ check(abs(wide.width - 0.5) < 1e-9 && abs(wide.x - 0.5) < 1e-9 && wide.height ==
 check(PhotoFit.dpi(photoWidth: 1200, photoHeight: 1600, crop: tall, inchesWide: 12, inchesHigh: 16) == 100, "dots per inch")
 check(PhotoFit.quality(dpi: 85) == .tooSmall && PhotoFit.quality(dpi: 86) == .soft && PhotoFit.quality(dpi: 200) == .great, "quality steps")
 
+check(PhotoFit.lookQuality(dpi: 66) == .good && PhotoFit.lookQuality(dpi: 60) == .tooSmall, "a made picture prints up to 18 x 24")
+
 // Pictures in a row.
 let middles = SetLayout.middles(widths: [10, 20, 10], gap: 2)
 check(middles == [-17, 0, 17], "three in a row: \(middles)")
