@@ -18,6 +18,8 @@ struct LookMenu: Decodable {
         let name: String
         let line: String
         let picture: URL?
+        /// It has room for a name, like BISCUIT on a boxing poster.
+        var asksName: Bool?
     }
 
     /// One card at the top of the home screen: a photo, and what became of it.
@@ -60,25 +62,26 @@ extension LookMenu {
 extension LookMenu {
     static let practice: LookMenu = {
         func look(_ id: String, _ name: String, _ line: String) -> Look {
-            Look(id: id, name: name, line: line, picture: sample(id))
+            Look(id: id, name: name, line: line, picture: sample(id), asksName: true)
         }
         let looks = [
-            look("royal", "Royal", "An old painting, with a crown"), look("anime", "Anime", "Big eyes, big sky"), look("loud-pop", "Loud", "Four loud colors"),
-            look("comic", "Comic", "Ink and dots"), look("album", "Album cover", "Greatest hits"), look("cut-paper", "Cut paper", "Scissors and glue"),
+            look("royal", "Royal portrait", "Kneel, please"), look("monster", "Monster movie", "The city never stood a chance"), look("astronaut", "Astronaut", "All good, no gravity"),
+            look("wanted", "Wanted", "Armed with nothing but charm"), look("anime", "Anime hero", "Episode 1 starts now"), look("fight", "Fight night", "Twelve rounds, no refunds"),
         ]
-        return LookMenu(on: false, looks: looks, cards: [], left: nil, free: nil, perOrder: nil, words: Words(hint: "Or say it: on the moon"), agree: nil)
+        return LookMenu(on: false, looks: looks, cards: [], left: nil, free: nil, perOrder: nil, words: Words(hint: "Try: a detective in the rain"), agree: nil)
     }()
 }
 #endif
 
 /// How someone wants their photo to look: one of ours, or their own words.
 enum LookChoice: Hashable {
-    case ready(LookMenu.Look)
+    /// With the name to put on it, if they gave one.
+    case ready(LookMenu.Look, called: String? = nil)
     case words(String)
 
     var name: String {
         switch self {
-        case .ready(let look): return look.name
+        case .ready(let look, _): return look.name
         case .words: return "Your idea"
         }
     }
@@ -283,7 +286,9 @@ final class LookStudio: ObservableObject {
         let device = await Self.deviceToken()
         var want: [String: Any] = ["agreed": agree.version]
         switch choice {
-        case .ready(let look): want["look"] = look.id
+        case .ready(let look, let called):
+            want["look"] = look.id
+            if let called { want["name"] = called }
         case .words(let words): want["words"] = words
         }
         if let device { want["device"] = device }
@@ -350,7 +355,7 @@ final class LookStudio: ObservableObject {
     }
 
     private func lookID(_ choice: LookChoice) -> String {
-        if case .ready(let look) = choice { return look.id }
+        if case .ready(let look, _) = choice { return look.id }
         return "words" // never what they typed
     }
 

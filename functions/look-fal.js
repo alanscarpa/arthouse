@@ -41,7 +41,7 @@ export function fal({ key, imageModel, quality, checkModel, pay, prices, log = (
       await pay(prices.paint, 'paint');
       const answer = await call(imageModel, {
         prompt, image_urls: [dataUrl(photo)], image_size: { width, height }, quality, num_images: 1, output_format: 'png', sync_mode: true,
-      }, 130);
+      }, 145);
       // Asked for in the answer itself (sync_mode). A link would be a copy on their side.
       const [, text] = /^data:image\/\w+;base64,([A-Za-z0-9+/=]+)$/.exec(answer.images?.[0]?.url ?? '') ?? [];
       if (!text) throw new HttpError(502, SORRY, { detail: 'no picture in the answer' });

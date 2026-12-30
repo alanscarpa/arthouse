@@ -40,7 +40,7 @@ function getLooks() {
   const db = getFirestore(getApp(), 'looks');
   const { mostCents, prices } = money();
   const maker = fal({
-    key: FAL_KEY.value().trim(), imageModel: 'openai/gpt-image-2.5/flare/edit', quality: 'high', checkModel: 'openai/gpt-6-luna',
+    key: FAL_KEY.value().trim(), imageModel: 'openai/gpt-image-2.5/sunburst/edit', quality: 'high', checkModel: 'openai/gpt-6-luna',
     pay: createPurse({ db, most: mostCents }), prices, log: (fields) => log.info('fal answered', fields),
   });
   once = createLooks({

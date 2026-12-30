@@ -18,6 +18,7 @@ import { log, why, lost } from './log.js';
 import { newOrderId as newId } from './orders.js';
 import { Refused } from './look-check.js';
 import { WORDS } from './look-menu.js';
+import { NAME, setLines } from './look-letters.js';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -130,7 +131,7 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
     t.set(triesRef(uid), { used: Math.max(0, (tries.get('used') ?? 1) - 1) }, { merge: true });
     if (unspent) t.set(allRef(), { made: Math.max(0, (all.get('made') ?? 1) - 1) }, { merge: true });
     if (refused) t.set(mineRef(uid), { refused: (mine.get('refused') ?? 0) + 1, until: until() }, { merge: true });
-    t.update(ref, { status, words: FieldValue.delete() });
+    t.update(ref, { status, words: FieldValue.delete(), called: FieldValue.delete() });
   });
 
   const saidNo = (error, extra = {}) => {
@@ -148,7 +149,7 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
       const show = (file) => (file ? link(file) : null);
       return {
         on: true, left: await left(uid), free: limits.free, perOrder: limits.perOrder,
-        looks: m.looks.map(({ id, name, line, picture }) => ({ id, name, line, picture: show(picture) })),
+        looks: m.looks.map(({ id, name, line, picture, asksName }) => ({ id, name, line, picture: show(picture), asksName })),
         words: m.words ? { hint: m.words.hint } : null,
         cards: m.cards.map((c) => ({ ...c, before: show(c.before), after: show(c.after) })),
         agree: m.agree,
@@ -163,11 +164,12 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
       const own = body.look == null;
       const look = own ? null : m.looks.find((l) => l.id === body.look);
       if (own ? !m.words || typeof body.words !== 'string' : !look || body.words != null) throw new HttpError(400, 'Pick a look.');
+      const name = look?.asksName && typeof body.name === 'string' && body.name.trim() ? body.name.trim() : null;
       await meet(uid, body.device);
       if (await left(uid) < 1) throw none();
       await asking(uid);
-      if (own) {
-        try { await checks.words(body.words, m); } catch (error) {
+      if (own || name) {
+        try { await (own ? checks.words(body.words, m) : checks.name(name, m)); } catch (error) {
           if (!(error instanceof Refused)) throw error;
           await mineRef(uid).set({ refused: FieldValue.increment(1), until: until() }, { merge: true });
           throw saidNo(error);
@@ -175,7 +177,7 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
       }
       const id = newId();
       await looks.doc(id).create({
-        uid, status: 'waiting', look: look?.id ?? 'words', ...(own ? { words: body.words.trim() } : {}),
+        uid, status: 'waiting', look: look?.id ?? 'words', ...(own ? { words: body.words.trim() } : {}), ...(name ? { called: name } : {}),
         agreed: m.agree.version, tapId: tapId ?? null, madeAt: null, dropAt: new Date(now() + WAIT),
       });
       return { id, left: await left(uid) };
@@ -194,16 +196,22 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
       let spent = false;
       const began = now();
       try {
-        const { kids } = await checks.before(photo, m, own);
+        const { kids, who } = await checks.before(photo, m, own);
+        if (look?.face && !who) throw new Refused('face', 'nobody in it');
+        const name = doc.get('called') ?? null;
+        const badge = look?.badge && (name ? look.badge.named.replaceAll(NAME, () => name.toUpperCase()) : look.badge.say);
         // A function, so "$&" in someone's words stays just that.
-        const prompt = `${own ? m.words.prompt.replace(WORDS, () => JSON.stringify(doc.get('words'))) : look.prompt}\n\n${m.always}`;
-        const [width, height] = wide ? SIZE.wide : SIZE.tall;
+        const prompt = `${own ? m.words.prompt.replace(WORDS, () => JSON.stringify(doc.get('words'))) : look.prompt[who ?? 'people'] ?? look.prompt}${badge ? `\n\n${badge}` : ''}\n\n${m.always}`;
+        const [width, height] = wide && !look?.tall ? SIZE.wide : SIZE.tall;
         spent = true;
         const { bytes: raw, tokens } = await maker.paint({ photo, prompt, width, height, uid });
-        const made = await sharp(raw, { limitInputPixels: MOST_PIXELS }).resize(width, height, { fit: 'cover' }).flatten({ background: '#ffffff' }).toColourspace('srgb').jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer();
-        await checks.after(photo, made, m);
+        const picture = await sharp(raw, { limitInputPixels: MOST_PIXELS }).resize(width, height, { fit: 'cover' }).flatten({ background: '#ffffff' }).toColourspace('srgb').png({ compressionLevel: 3 }).toBuffer();
+        const jpeg = (bytes) => sharp(bytes).toColourspace('srgb').removeAlpha().jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer();
+        await checks.after(photo, await jpeg(picture), m, badge && name ? [name.toUpperCase()] : []);
+        // Our own words go on last, so they are always spelled right.
+        const made = await jpeg(look?.lines.length || look?.strips.length ? await setLines(picture, look.lines, { who: who ?? 'people', name, strips: look.strips }) : picture);
         await bucket.file(madePath(id)).save(made, { resumable: false, contentType: 'image/jpeg', metadata: { cacheControl: 'private, no-store' } });
-        await doc.ref.update({ status: 'done', words: FieldValue.delete(), madeAt: new Date(now()), dropAt: new Date(now() + KEEP_HOURS * HOUR) });
+        await doc.ref.update({ status: 'done', words: FieldValue.delete(), called: FieldValue.delete(), madeAt: new Date(now()), dropAt: new Date(now() + KEEP_HOURS * HOUR) });
         log.info('photo look made', { lookId: id, look: doc.get('look'), kids, by: maker.name, ms: now() - began, tokens });
         if (device && deviceToken && used === limits.free) await device.mark(deviceToken).catch(lost('device not marked'));
         return { id, status: 'done', left: Math.max(0, most - used), width, height };

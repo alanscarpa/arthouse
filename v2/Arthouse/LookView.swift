@@ -297,6 +297,9 @@ struct LookFlow: View {
     @State private var noTries = false
     @State private var isBusy = false
     @State private var notYet = false
+    /// The look that waits for a name.
+    @State private var naming: LookMenu.Look?
+    @State private var called = ""
     @State private var hasBegun = false
     @FocusState private var typing: Bool
 
@@ -309,6 +312,7 @@ struct LookFlow: View {
     }
 
     static let mostWords = 160 // MOST_WORDS in functions/look-menu.js
+    static let mostName = 14 // MOST_NAME in functions/look-letters.js
 
     private var photo: Picture { start.photo }
     private var job: LookStudio.Job? { studio.job.flatMap { $0.photo.id == photo.id ? $0 : nil } }
@@ -344,13 +348,19 @@ struct LookFlow: View {
             Button("Back", role: .cancel) {}
         } message: { Text("The looks here are drawn samples. Your photo can hang on the wall just as it is.\n\n\(studio.whyOff)") }
         .alert("One at a time. Still on the last one.", isPresented: $isBusy) {}
+        .alert("Whose name goes on it?", isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }, presenting: naming) { look in
+            TextField("Miso", text: $called)
+            Button("Make it") { choose(.ready(look, called: name)) }
+            Button("No name") { choose(.ready(look)) }
+            Button("Back", role: .cancel) {}
+        } message: { _ in Text("Up to \(Self.mostName) letters.") }
         .onAppear {
             studio.isWatched = true
             if !studio.isOn { Task { await studio.load() } }
             guard !hasBegun else { return }
             hasBegun = true
             if let made = start.made { return hang(made) }
-            if studio.isOn, job == nil, let look = studio.menu?.looks.first(where: { $0.id == start.look }) { choose(.ready(look)) }
+            if studio.isOn, job == nil, let look = studio.menu?.looks.first(where: { $0.id == start.look }) { pick(look) }
         }
         .onDisappear { studio.isWatched = false }
         .onChange(of: doneID, initial: true) { _, id in
@@ -358,6 +368,18 @@ struct LookFlow: View {
             studio.clear()
             hang(made)
         }
+    }
+
+    /// What they typed, if it is a name. Too long is cut: the server would say no.
+    private var name: String? {
+        let text = String(called.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.mostName)).trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? nil : text
+    }
+
+    /// Some looks have room for a name. Everything that would stop it comes first, so nobody types one for nothing.
+    private func pick(_ look: LookMenu.Look) {
+        typing = false
+        if look.asksName == true, studio.isOn, !studio.isMaking, studio.left != 0 { naming = look } else { choose(.ready(look)) }
     }
 
     private func choose(_ choice: LookChoice) {
@@ -417,7 +439,7 @@ struct LookFlow: View {
         .padding(.bottom, 12)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 3), spacing: 14) {
             ForEach(studio.offer?.looks ?? []) { look in
-                Button { choose(.ready(look)) } label: {
+                Button { pick(look) } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         Look.field.aspectRatio(0.75, contentMode: .fit)
                             .overlay { AsyncImage(url: look.picture ?? LookMenu.sample(look.id)) { $0.resizable().scaledToFill() } placeholder: { Color.clear } }
@@ -540,14 +562,14 @@ private struct WaitView: View {
     private static let lines: [String: [String]] = [
         "royal": ["Finding a crown that fits", "Ironing the cape", "Practicing the wave"],
         "anime": ["Making the eyes bigger", "Fluffing the clouds", "Cueing the theme song"],
-        "loud-pop": ["Turning it up", "Louder", "A bit louder"],
-        "comic": ["Inking the lines", "Adding the dots", "Writing POW in the margins"],
-        "album": ["Booking the studio", "Picking the single", "Arguing about the font"],
-        "cut-paper": ["Finding the good scissors", "Gluing it down", "Peeling glue off our fingers"],
+        "monster": ["Warning the city", "Hiding the snacks", "Stopping the trains"],
+        "astronaut": ["Checking the zipper", "Counting down from ten", "Packing snacks for orbit"],
+        "wanted": ["Dusting off the hat", "Asking the witnesses", "Hiding the socks"],
+        "fight": ["Lacing the gloves", "Plugging in the enemy", "Ringing the bell"],
     ]
 
     private var busy: [String] {
-        if case .ready(let look) = choice, let lines = Self.lines[look.id] { return lines }
+        if case .ready(let look, _) = choice, let lines = Self.lines[look.id] { return lines }
         return ["Reading your mind", "Squinting at it", "Adding one more thing"]
     }
 
@@ -572,7 +594,7 @@ private struct WaitView: View {
                     .headline(29).multilineTextAlignment(.center).frame(minHeight: 70)
             }
             .padding(.top, 28)
-            Text("About half a minute.").font(.gabarito(17)).foregroundStyle(Look.quietOnPanel)
+            Text("About a minute.").font(.gabarito(17)).foregroundStyle(Look.quietOnPanel)
             Spacer()
             HStack(spacing: 8) {
                 Button("Cancel") { cancel() }.buttonStyle(BigButton(kind: .tile))
