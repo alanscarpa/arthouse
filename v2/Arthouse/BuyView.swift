@@ -265,7 +265,7 @@ struct BuyView: View {
                 return
             }
             if order.isOver {
-                order = nil
+                self.order = nil
                 paying = nil
                 Task { // its own, since this one ends with the sheet
                     try? await Task.sleep(for: .seconds(0.5))
