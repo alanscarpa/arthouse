@@ -135,7 +135,7 @@ struct ShopView: View {
         Button(action: openDeck) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Yep or nope?").font(.gabarito(24, .black))
+                    Text("Discover").font(.gabarito(24, .black))
                     Text("Swipe \(gallery.deck.cards.count - gallery.deck.at). The shop learns what you like.").font(.gabarito(16)).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)

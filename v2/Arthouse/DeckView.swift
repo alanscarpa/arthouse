@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Yep or nope: ten posters a day, one at a time on the wall. Every answer teaches the shop their taste.
+/// Discover: ten posters a day, one at a time on the wall. Every answer teaches the shop their taste.
 struct DeckView: View {
     let openShop: @MainActor () -> Void
     @EnvironmentObject private var gallery: Gallery
@@ -32,7 +32,7 @@ struct DeckView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Yep or nope?").headline(34)
+                    Text("Discover").headline(34)
                     Spacer()
                     if gallery.canUndo {
                         Button { withAnimation(still ? nil : .snappy) { gallery.undo() } } label: { Label("Undo", systemImage: "arrow.uturn.backward") }.buttonStyle(Pill())

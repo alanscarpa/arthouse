@@ -40,7 +40,7 @@ Release builds don't have this: they use App Attest. Checkout stays a practice o
 ### Where things are
 
 - `WallGuide.swift` finds the wall, and only that file decides how. The math is in `WallMath.swift`, from the `blank-wall-test` branch. Laser on Pro iPhones, else a line along the floor, else the phone's edge, else three feet.
-- `RootView.swift` is the first open ("Tap 3 you'd actually hang") and the four tabs. `ShopView` is home, `WallScreen` one piece on a wall to swipe on from, `DeckView` the daily "Yep or nope", `BuyView` size and pay, `HangView` the camera, `SavedView` saved art and someone's own photo.
+- `RootView.swift` is the first open ("Tap 3 you'd actually hang") and the four tabs. `ShopView` is home, `WallScreen` one piece on a wall to swipe on from, `DeckView` the daily "Discover", `BuyView` size and pay, `HangView` the camera, `SavedView` saved art and someone's own photo.
 - `Hanging.swift` is what hangs right now: art, a set or a photo. The wall, the sizes and the order all work on that, so a restyled photo goes in with `Hanging.swap` and nothing after it changes.
 - `Taste.swift` learns what someone likes and picks "For you", the deck, the wall's next piece and the rows for a room. `ArtSearch.swift` is search. Both run on the phone, and what they learn stays there.
 - `Theme.swift` holds every color, font and button style. `Stage.swift` draws a wall to scale without the camera.

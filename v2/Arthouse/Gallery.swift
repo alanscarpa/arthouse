@@ -173,7 +173,7 @@ final class Gallery: ObservableObject {
         deal()
     }
 
-    // MARK: Yep or nope
+    // MARK: Discover
 
     static var today: Int { Int((Date().timeIntervalSince1970 + Double(TimeZone.current.secondsFromGMT())) / 86_400) }
 

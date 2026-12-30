@@ -23,7 +23,7 @@ struct RootView: View {
         if gallery.started {
             TabView(selection: $tab) {
                 ShopView { tab = .deck }.tabItem { Label("Shop", systemImage: "house.fill") }.tag(Tab.shop)
-                DeckView { tab = .shop }.tabItem { Label("Yep or nope", systemImage: "rectangle.stack.fill") }.badge(gallery.deck.isOver ? nil : Text("New")).tag(Tab.deck)
+                DeckView { tab = .shop }.tabItem { Label("Discover", systemImage: "rectangle.stack.fill") }.badge(gallery.deck.isOver ? nil : Text("New")).tag(Tab.deck)
                 SavedView().tabItem { Label("Saved", systemImage: "heart.fill") }.tag(Tab.saved)
                 YourPicView().tabItem { Label("Your pic", systemImage: "photo.fill") }.tag(Tab.photo)
             }
