@@ -314,7 +314,12 @@ struct LookFlow: View {
     @EnvironmentObject private var studio: LookStudio
     let start: LookStart
     @State private var ready: Ready?
-    @State private var asking: LookChoice?
+    @State private var asking: Asking?
+    /// They answered the last question, so closing the sheet isn't leaving.
+    @State private var isAnswered = false
+    /// What they said about this photo: somebody in it is under 18. Nil until asked.
+    @State private var hasKids: Bool?
+    @State private var tooYoung = false
     @State private var words = ""
     @State private var noTries = false
     @State private var isBusy = false
@@ -330,10 +335,24 @@ struct LookFlow: View {
         func hash(into hasher: inout Hasher) { hasher.combine(id) }
     }
 
+    /// What has to be answered before a photo goes anywhere, one after the other in one sheet.
+    private struct Asking: Identifiable {
+        enum Step { case adult, agree, kids }
+        let id = UUID()
+        let choice: LookChoice
+        var step: Step
+        /// The server saw somebody who may be under 18 after all.
+        var isSecondLook = false
+    }
+
     static let mostWords = 160 // MOST_WORDS in functions/look-menu.js
 
     private var photo: Picture { start.photo }
     private var job: LookStudio.Job? { studio.job.flatMap { $0.photo.id == photo.id ? $0 : nil } }
+    private var isAskedAboutKids: Bool {
+        if case .failed(_, refused: _, asksAboutKids: true) = job?.state { return true }
+        return false
+    }
     private var doneID: String? {
         if case .done(let made) = job?.state { return made.id }
         return nil
@@ -344,22 +363,21 @@ struct LookFlow: View {
             Group {
                 switch job?.state {
                 case .making: WaitView(photo: photo, choice: job?.choice, cancel: { studio.clear() }, leave: { dismiss() })
-                case .failed(let words, let refused): OopsView(words: words, refused: refused) { studio.clear() }
+                case .failed(_, refused: _, asksAboutKids: true): picker // the question comes up over it
+                case .failed(let words, let refused, _): OopsView(words: words, refused: refused) { studio.clear() }
                 default: picker
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $ready) { ready in BuyView(hanging: ready.hanging, close: { dismiss() }, look: ready.look) }
         }
-        .sheet(item: $asking, onDismiss: { if !studio.hasAgreed { Track.event(.lookLeft, ["kind": "said-no"]) } }) { choice in
-            if let agree = studio.menu?.agree {
-                AgreeSheet(agree: agree) {
-                    studio.agree()
-                    asking = nil
-                    studio.start(photo, choice)
-                }
-            }
-        }
+        .sheet(item: $asking, onDismiss: {
+            if studio.saidTooYoung { tooYoung = true } else if !isAnswered { Track.event(.lookLeft, ["kind": "said-no"]) }
+        }) { question($0) }
+        .alert("No problem.", isPresented: $tooYoung) {
+            Button("Hang it as is") { hangAsIs() }
+            Button("Back", role: .cancel) {}
+        } message: { Text("The AI looks are for 18 and up. Your photo hangs and prints just as it is, any size you like.") }
         .alert("That’s all the free ones.", isPresented: $noTries) {} message: { Text("Order any print and get \(studio.menu?.perOrder ?? 10) more. Leaving your photo as it is never uses one.") }
         .alert("The AI isn’t connected yet.", isPresented: $notYet) {
             Button("Hang it as is") { hangAsIs() }
@@ -376,6 +394,12 @@ struct LookFlow: View {
             if studio.isOn, job == nil, let look = studio.menu?.looks.first(where: { $0.id == start.look }) { choose(.ready(look)) }
         }
         .onDisappear { studio.isWatched = false }
+        .onChange(of: isAskedAboutKids, initial: true) { _, asked in
+            guard asked, let choice = job?.choice else { return }
+            studio.clear()
+            isAnswered = false
+            asking = Asking(choice: choice, step: .kids, isSecondLook: true)
+        }
         .onChange(of: doneID, initial: true) { _, id in
             guard id != nil, case .done(let made) = job?.state else { return }
             studio.clear()
@@ -388,8 +412,69 @@ struct LookFlow: View {
         if !studio.isOn { notYet = true } else if studio.isMaking { isBusy = true } else if studio.left == 0 {
             Track.event(.lookRefused, ["kind": "tries"])
             noTries = true
-        } else if studio.hasAgreed { studio.start(photo, choice) } else {
-            asking = choice
+        } else if studio.saidTooYoung { tooYoung = true } else {
+            Task {
+                if hasKids == nil, await !studio.shouldAskAboutKids(photo) { hasKids = false }
+                goOn(choice)
+            }
+        }
+    }
+
+    /// Asks what still has to be asked, and sends the photo when nothing is left.
+    private func goOn(_ choice: LookChoice) {
+        let step: Asking.Step? = !studio.isAdult ? .adult : !studio.hasAgreed ? .agree : hasKids == nil ? .kids : nil
+        if let step {
+            isAnswered = false
+            if asking == nil { asking = Asking(choice: choice, step: step) } else { asking?.step = step }
+        } else {
+            isAnswered = true
+            asking = nil
+            // With kids in it, back to the picker, which now has only the looks for them.
+            if hasKids == true, !isForKids(choice) { return }
+            studio.start(photo, choice, hasKids: hasKids ?? false)
+        }
+    }
+
+    private func isForKids(_ choice: LookChoice) -> Bool {
+        if case .ready(let look) = choice { return look.kids == true }
+        return false
+    }
+
+    @ViewBuilder private func question(_ asked: Asking) -> some View {
+        switch asked.step {
+        case .adult:
+            if let adult = studio.menu?.adult {
+                AskSheet(title: "Are you 18 or older?", text: adult.text, no: "Not yet", yes: "I’m 18 or older") {
+                    studio.say(isAdult: false)
+                    asking = nil // the friendly way back comes up when the sheet is gone
+                } onYes: {
+                    studio.say(isAdult: true)
+                    goOn(asked.choice)
+                }
+            }
+        case .agree:
+            if let agree = studio.menu?.agree {
+                AskSheet(title: "Send this photo?", text: agree.text, no: "Not now", yes: "Send it") { asking = nil } onYes: {
+                    studio.agree()
+                    goOn(asked.choice)
+                }
+            }
+        case .kids:
+            if let guardian = studio.menu?.guardian {
+                AskSheet(title: asked.isSecondLook ? "Is that a kid\nwe see?" : "Any kids\nin this photo?", text: guardian.text,
+                         no: asked.isSecondLook ? "Pick another photo" : "No kids", yes: asked.isSecondLook ? "It’s OK to use" : "Yes, and it’s OK") {
+                    if asked.isSecondLook {
+                        asking = nil
+                        dismiss()
+                    } else {
+                        hasKids = false
+                        goOn(asked.choice)
+                    }
+                } onYes: {
+                    hasKids = true
+                    goOn(asked.choice)
+                }
+            }
         }
     }
 
@@ -435,6 +520,11 @@ struct LookFlow: View {
         .foregroundStyle(Look.ink)
     }
 
+    /// With kids in the photo, only the looks made for that.
+    private var shownLooks: [LookMenu.Look] {
+        (studio.offer?.looks ?? []).filter { hasKids != true || $0.kids == true }
+    }
+
     @ViewBuilder private var looks: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Or go wild").headline(26)
@@ -443,8 +533,11 @@ struct LookFlow: View {
         }
         .padding(.top, 26)
         .padding(.bottom, 12)
+        if hasKids == true {
+            Text("These are the ones for photos with kids.").font(.gabarito(17)).foregroundStyle(Look.quiet).padding(.bottom, 12)
+        }
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 2), spacing: 18) {
-            ForEach(studio.offer?.looks ?? []) { look in
+            ForEach(shownLooks) { look in
                 Button { choose(.ready(look)) } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         LookPoster(look: look)
@@ -459,7 +552,7 @@ struct LookFlow: View {
             }
         }
         .opacity(studio.left == 0 ? 0.4 : 1)
-        if let own = studio.offer?.words {
+        if let own = studio.offer?.words, hasKids != true {
             HStack(spacing: 8) {
                 TextField("", text: $words, prompt: Text(own.hint).foregroundStyle(Look.quietOnPanel))
                     .font(.gabarito(18, .bold))
@@ -546,21 +639,24 @@ struct KeptLookScreen: View {
 
 // MARK: - Around it
 
-/// Asked once, before the first photo goes anywhere, and again when the text changes. Names the company.
-private struct AgreeSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let agree: LookMenu.Agree
-    let yes: @MainActor () -> Void
+/// A question before a photo goes anywhere, with the server's text under it.
+private struct AskSheet: View {
+    let title: String
+    let text: String
+    let no: String
+    let yes: String
+    let onNo: @MainActor () -> Void
+    let onYes: @MainActor () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Send this photo?").headline(30)
-            ScrollView { Text(agree.text).font(.gabarito(18)).foregroundStyle(Look.quiet).frame(maxWidth: .infinity, alignment: .leading) }
+            Text(title).headline(30)
+            ScrollView { Text(text).font(.gabarito(18)).foregroundStyle(Look.quiet).frame(maxWidth: .infinity, alignment: .leading) }
                 .scrollBounceBehavior(.basedOnSize)
             if let privacy = Links.privacy { Link("How we handle photos", destination: privacy).font(.gabarito(16, .bold)) }
             HStack(spacing: 8) {
-                Button("Not now") { dismiss() }.buttonStyle(BigButton(kind: .page))
-                Button("Send it") { yes() }.buttonStyle(BigButton())
+                Button(no) { onNo() }.buttonStyle(BigButton(kind: .page))
+                Button(yes) { onYes() }.buttonStyle(BigButton())
             }
         }
         .padding(Look.side)

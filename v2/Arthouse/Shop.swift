@@ -180,7 +180,7 @@ final class Shop: ObservableObject {
         // The photos go to our server and the money to Stripe, and nowhere else.
         guard checkout.url.scheme == "https", checkout.url.host() == "checkout.stripe.com" else {
             PhoneLog.trouble("payment page from somewhere else")
-            throw Backend.Failure.said(0, "Something went wrong. Nothing was charged.")
+            throw Backend.Failure.said(0, "Something went wrong. Nothing was charged.", reason: nil)
         }
         Track.event(.beginCheckout, hanging.trackFacts)
         return (order.id, checkout.url)

@@ -32,14 +32,14 @@ enum Backend {
     enum Failure: LocalizedError {
         case notReady
         case offline
-        /// The server's own plain words.
-        case said(Int, String)
+        /// The server's own plain words, and its short name for why.
+        case said(Int, String, reason: String?)
 
         var errorDescription: String? {
             switch self {
             case .notReady: return "Ordering isn’t available in this version."
             case .offline: return "No connection. Check your internet and try again."
-            case .said(_, let words): return words
+            case .said(_, let words, _): return words
             }
         }
     }
@@ -95,7 +95,7 @@ enum Backend {
                 let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
                 let words = answer?["error"] as? String
                 PhoneLog.trouble("\(what): refused", nil, ["status": status, "ms": ms(), "said": words, "reason": answer?["reason"] as? String], tap: tap)
-                throw Failure.said(status, words ?? "Something went wrong. Try again in a minute.")
+                throw Failure.said(status, words ?? "Something went wrong. Try again in a minute.", reason: answer?["reason"] as? String)
             }
             PhoneLog.step("\(what): answered", ["status": status, "ms": ms()], tap: tap)
             return data

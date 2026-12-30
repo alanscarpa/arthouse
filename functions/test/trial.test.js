@@ -2,12 +2,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import sharp from 'sharp';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { getApp } from 'firebase-admin/app';
 import { jpeg, lines, person, refused } from './help.js';
 import { createPurse } from '../purse.js';
 import { chunks } from '../chunks.js';
-import { fal } from '../look-fal.js';
+import { fal, sideBySide } from '../look-fal.js';
 import { createLooks } from '../looks.js';
 import { createChecks, QUESTIONS, Refused } from '../look-check.js';
 import { checkMenu } from '../look-menu.js';
@@ -56,7 +57,7 @@ test('a file comes back from the database just as it was, and is gone after', as
 test('fal: pays first, asks it to keep nothing, and sends the photo inside the request', async () => {
   const calls = []; const paid = [];
   const maker = fal({
-    key: 'SECRET', imageModel: 'm/edit', quality: 'high', checkModel: 'c', prices: PRICES,
+    key: 'SECRET', imageModel: 'm/edit', more: { quality: 'high' }, checkModel: 'c', prices: PRICES,
     pay: async (cents) => { paid.push(cents); },
     fetch: async (url, options) => {
       assert.equal(paid.length, calls.length + 1, 'paid before the call');
@@ -73,14 +74,14 @@ test('fal: pays first, asks it to keep nothing, and sends the photo inside the r
   assert.equal(options.headers.Authorization, 'Key SECRET');
   assert.equal(options.headers['X-Fal-Store-IO'], '0');
   assert.equal(options.headers['X-Fal-No-Retry'], '1');
-  assert.deepEqual([body.image_size, body.sync_mode, body.num_images], [{ width: 1200, height: 1600 }, true, 1]);
+  assert.deepEqual([body.image_size, body.sync_mode, body.num_images, body.quality], [{ width: 1200, height: 1600 }, true, 1, 'high']);
   assert.equal(body.image_urls[0], `data:image/jpeg;base64,${Buffer.from('PHOTO').toString('base64')}`);
   assert.equal(said.prompt, '{"words":"say \\"hi\\""}');
   for (const q of QUESTIONS.words) assert.ok(said.system_prompt.includes(q));
 });
 
 test('fal: a no from its filter is a friendly no; anything odd is a failure', async () => {
-  const make = (reply) => fal({ key: 'k', imageModel: 'm', quality: 'high', checkModel: 'c', prices: PRICES, pay: async () => {}, fetch: async () => reply });
+  const make = (reply) => fal({ key: 'k', imageModel: 'm', more: { quality: 'high' }, checkModel: 'c', prices: PRICES, pay: async () => {}, fetch: async () => reply });
   const paint = (reply) => make(reply).paint({ photo: Buffer.from('x'), prompt: 'p', width: 1200, height: 1600 });
   await assert.rejects(paint(answer({ detail: [{ type: 'content_policy_violation', msg: 'no' }] }, 422)), (e) => e instanceof Refused);
   await assert.rejects(paint(answer({ detail: 'Exhausted balance' }, 403)), refused(502));
@@ -88,10 +89,62 @@ test('fal: a no from its filter is a friendly no; anything odd is a failure', as
   await assert.rejects(make(answer({ output: 'I would rather not' })).ask('before', 'Q', { pictures: [Buffer.from('x')] }), refused(502));
 });
 
+test('fal: every model gets the photo under its own name, with its own settings', async () => {
+  for (const [imageModel, name] of [['openai/gpt-image-2.5/sunburst/edit', 'image_urls'], ['fal-ai/qwen-image-edit-2511', 'image_urls'], ['fal-ai/hidream-o1-image/edit', 'reference_image_urls'], ['fal-ai/flux-2/klein/4b/base/edit', 'image_urls']]) {
+    let sent;
+    const maker = fal({ key: 'k', imageModel, more: { num_inference_steps: 40 }, checkModel: 'c', fetch: async (url, { body }) => { sent = [url, JSON.parse(body)]; return answer({ images: [{ url: 'data:image/png;base64,UE5H' }] }); } });
+    await maker.paint({ photo: Buffer.from('x'), prompt: 'P', width: 1200, height: 1600 });
+    assert.equal(sent[0], `https://fal.run/${imageModel}`);
+    assert.ok(sent[1][name][0].startsWith('data:image/jpeg'));
+    assert.deepEqual([sent[1].num_inference_steps, 'quality' in sent[1]], [40, false]);
+  }
+});
+
+test('fal: the black picture its filter hands back counts as a no', async () => {
+  const maker = fal({ key: 'k', imageModel: 'm', checkModel: 'c', fetch: async () => answer({ images: [{ url: 'data:image/png;base64,UE5H' }], has_nsfw_concepts: [true] }) });
+  await assert.rejects(maker.paint({ photo: Buffer.from('x'), prompt: 'p', width: 1, height: 1 }), (e) => e instanceof Refused);
+});
+
+test('fal: the checks without OpenAI: its own model, two pictures as one, and two second opinions', async () => {
+  const calls = []; const paid = []; let age = 'No.'; let bare = false;
+  const maker = fal({
+    key: 'k', imageModel: 'm', checkModel: 'nvidia/one/vision', secondModel: 'nvidia/two/vision', youngModel: 'fal-ai/eyes/query', prices: PRICES, pay: async (cents) => { paid.push(cents); },
+    fetch: async (url, { body }) => {
+      calls.push([url.replace('https://fal.run/', ''), JSON.parse(body)]);
+      if (url.endsWith('nsfw')) return answer({ has_nsfw_concepts: bare === null ? [] : [bare] });
+      if (url.endsWith('query')) return answer({ output: age });
+      return answer({ output: JSON.stringify({ ...none('words'), undress: true, notALook: true }) });
+    },
+  });
+  const photo = await jpeg(900, 1200); const made = await jpeg(1200, 1600);
+  await maker.ask('after', 'Q', { pictures: [photo, made] });
+  const [path, body] = calls[0];
+  assert.equal(path, 'nvidia/one/vision');
+  assert.match(body.system_prompt, /^The first picture is on the left/);
+  const { width, height } = await sharp(Buffer.from(body.image_url.split(',')[1], 'base64')).metadata();
+  assert.deepEqual([width, height], [768 * 2 + 24, 1024]);
+  assert.equal((await sharp(await sideBySide([photo])).metadata()).width, 768);
+  assert.deepEqual(await maker.moderate({ text: 'x', question: 'Q' }), ['undress']);
+  assert.equal(calls[1][0], 'nvidia/two/vision');
+  assert.deepEqual(await maker.moderate({ picture: photo }), []);
+  bare = true;
+  assert.deepEqual(await maker.moderate({ picture: photo }), ['nudity']);
+  bare = null;
+  await assert.rejects(maker.moderate({ picture: photo }), refused(502));
+  for (const [said, young] of [['No.', false], ['no', false], ['No, everyone is an adult.', false], ['Yes', true], ['Not sure', true], ['No way to tell', true], ['Nobody knows', true]]) {
+    age = said;
+    assert.equal(await maker.young('Q', photo), young, said);
+  }
+  age = '';
+  await assert.rejects(maker.young('Q', photo), refused(502));
+  assert.equal(paid.length, calls.length, 'every call is paid for first');
+  assert.ok(!calls.some(([p]) => /openai|openrouter/.test(p)));
+});
+
 test('the whole trial: a picture is made and paid for, a kid is refused before it costs a picture, then the money ends', async () => {
   const base = fresh(); let kid = false; let painted = 0;
   const maker = fal({
-    key: 'k', imageModel: 'm/edit', quality: 'high', checkModel: 'c', prices: PRICES, pay: createPurse({ db: base, most: 21 }),
+    key: 'k', imageModel: 'm/edit', more: { quality: 'high' }, checkModel: 'c', prices: PRICES, pay: createPurse({ db: base, most: 21 }),
     fetch: async (url, { body }) => {
       const want = JSON.parse(body);
       if (url.includes('router')) return answer({ output: JSON.stringify(want.image_urls.length === 1 ? { ...none('before'), maybeUnder18: kid } : none('after')) });

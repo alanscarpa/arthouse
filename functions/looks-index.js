@@ -12,7 +12,8 @@ import { createLooks } from './looks.js';
 import { createLooksApi } from './looks-api.js';
 import { menuFrom } from './look-menu.js';
 import { createChecks } from './look-check.js';
-import { openai, pretend } from './look-maker.js';
+import { fal } from './look-fal.js';
+import { pretend } from './look-maker.js';
 import { deviceMarks } from './device.js';
 import { HttpError } from './errors.js';
 import { log, traced, why } from './log.js';
@@ -20,13 +21,15 @@ import { log, traced, why } from './log.js';
 const REGION = 'us-central1';
 const SELLING = defineString('SELLING', { default: 'off' }); // the same settings as in index.js
 const REQUIRE_APP_CHECK = defineString('REQUIRE_APP_CHECK', { default: 'true' });
-const OPENAI_KEY = defineSecret('OPENAI_KEY');
+const FAL_KEY = defineSecret('FAL_KEY');
 const DEVICE_KEY = defineSecret('DEVICE_KEY'); // Apple's DeviceCheck key, the text of the .p8 file
-const LOOKS = defineString('LOOKS', { default: 'off' }); // off, pretend (free, for debugging) or openai
-const LOOK_MODEL = defineString('LOOK_MODEL', { default: '' }); // which model makes them, and how finely
-const LOOK_QUALITY = defineString('LOOK_QUALITY', { default: 'medium' });
-const LOOK_CHECK_MODEL = defineString('LOOK_CHECK_MODEL', { default: '' });
-const LOOK_KIDS = defineString('LOOK_KIDS', { default: 'no' }); // ready: ready looks only, once the maker keeps no photos
+const LOOKS = defineString('LOOKS', { default: 'off' }); // off, pretend (free, for debugging) or fal
+const LOOK_MODEL = defineString('LOOK_MODEL', { default: '' }); // fal's name of the model that makes them
+const LOOK_MODEL_MORE = defineString('LOOK_MODEL_MORE', { default: '{}' }); // settings that go along, as JSON: {"num_inference_steps":40}
+const LOOK_CHECK_MODEL = defineString('LOOK_CHECK_MODEL', { default: 'nvidia/nemotron-3-5-super/vision' }); // look-fal.js says what the three do
+const LOOK_SECOND_MODEL = defineString('LOOK_SECOND_MODEL', { default: 'nvidia/nemotron-3-nano-omni/vision' });
+const LOOK_YOUNG_MODEL = defineString('LOOK_YOUNG_MODEL', { default: 'fal-ai/moondream3-preview/query' });
+const LOOK_KIDS = defineString('LOOK_KIDS', { default: 'no' }); // ready: photos with kids too, when the menu has `guardian`
 const LOOKS_FREE = defineInt('LOOKS_FREE', { default: 3 });
 const LOOKS_PER_ORDER = defineInt('LOOKS_PER_ORDER', { default: 10 });
 const LOOKS_PER_DAY = defineInt('LOOKS_PER_DAY', { default: 100 }); // everyone together: this is the spending cap
@@ -39,18 +42,28 @@ let looksOnce = null;
 function getLooks() {
   if (looksOnce) return looksOnce;
   const which = LOOKS.value();
-  if (!['off', 'pretend', 'openai'].includes(which)) throw new HttpError(500, 'Something went wrong on our side', { detail: `LOOKS is "${which}"` });
-  if (which === 'openai' && !(LOOK_MODEL.value() && LOOK_CHECK_MODEL.value())) throw new HttpError(500, 'Something went wrong on our side', { detail: 'LOOK_MODEL or LOOK_CHECK_MODEL is empty' });
+  if (!['off', 'pretend', 'fal'].includes(which)) throw new HttpError(500, 'Something went wrong on our side', { detail: `LOOKS is "${which}"` });
+  if (which === 'fal' && ![LOOK_MODEL, LOOK_CHECK_MODEL, LOOK_SECOND_MODEL, LOOK_YOUNG_MODEL].every((m) => m.value())) throw new HttpError(500, 'Something went wrong on our side', { detail: 'one of the LOOK_ models is empty' });
   const live = SELLING.value() === 'live';
   if (live && which === 'pretend') throw new HttpError(500, 'Something went wrong on our side', { detail: 'LOOKS is pretend while SELLING is live' });
-  const maker = which === 'openai'
-    ? openai({ key: OPENAI_KEY.value(), imageModel: LOOK_MODEL.value(), quality: LOOK_QUALITY.value(), checkModel: LOOK_CHECK_MODEL.value() })
+  const maker = which === 'fal'
+    ? fal({
+      key: FAL_KEY.value().trim(), imageModel: LOOK_MODEL.value(), more: JSON.parse(LOOK_MODEL_MORE.value()),
+      checkModel: LOOK_CHECK_MODEL.value(), secondModel: LOOK_SECOND_MODEL.value(), youngModel: LOOK_YOUNG_MODEL.value(),
+      log: (fields) => log.info('fal answered', fields),
+    })
     : pretend();
-  const read = menuFrom(getFirestore());
+  // fal's terms: everyone who uses an app built on it is 18. So no looks without that question.
+  const stored = menuFrom(getFirestore());
+  const read = async () => {
+    const menu = await stored();
+    if (menu && which === 'fal' && !menu.adult) throw new HttpError(500, 'Something went wrong on our side', { detail: 'the menu has no `adult`, and fal needs it' });
+    return menu;
+  };
   looksOnce = createLooks({
     db: getFirestore(), bucket: getStorage().bucket(), FieldValue, maker, live,
     menu: async () => (which === 'off' ? null : read()),
-    checks: createChecks({ ask: maker.ask, moderate: maker.moderate, kids: () => LOOK_KIDS.value() }),
+    checks: createChecks({ ask: maker.ask, moderate: maker.moderate, young: maker.young, kids: () => LOOK_KIDS.value() }),
     limits: { free: LOOKS_FREE.value(), perOrder: LOOKS_PER_ORDER.value(), perDay: LOOKS_PER_DAY.value(), asksPerPerson: LOOK_ASKS_PER_PERSON.value(), refusalsPerPerson: LOOK_REFUSALS_PER_PERSON.value() },
     device: DEVICE_KEY_ID.value() ? deviceMarks({ key: DEVICE_KEY.value(), keyId: DEVICE_KEY_ID.value(), team: APPLE_TEAM.value(), live: true }) : null,
   });
@@ -58,7 +71,7 @@ function getLooks() {
 }
 
 export const looks = onRequest(
-  { region: REGION, secrets: [OPENAI_KEY, DEVICE_KEY], memory: '1GiB', timeoutSeconds: 240, maxInstances: 3, concurrency: 4, invoker: 'public' },
+  { region: REGION, secrets: [FAL_KEY, DEVICE_KEY], memory: '1GiB', timeoutSeconds: 240, maxInstances: 3, concurrency: 4, invoker: 'public' },
   traced('looks', createLooksApi({
     looks: getLooks,
     link: (file) => `https://firebasestorage.googleapis.com/v0/b/${getStorage().bucket().name}/o/${encodeURIComponent(`look-menu/${file}`)}?alt=media`,
@@ -69,7 +82,7 @@ export const looks = onRequest(
 );
 
 export const looksSweep = onSchedule(
-  { region: REGION, schedule: 'every 60 minutes', secrets: [OPENAI_KEY, DEVICE_KEY], memory: '512MiB', timeoutSeconds: 300, maxInstances: 1, retryCount: 0 },
+  { region: REGION, schedule: 'every 60 minutes', secrets: [FAL_KEY, DEVICE_KEY], memory: '512MiB', timeoutSeconds: 300, maxInstances: 1, retryCount: 0 },
   async () => {
     try { await getLooks().sweep(); } catch (error) { log.error('looks sweep failed', why(error)); throw error; }
   },

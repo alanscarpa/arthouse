@@ -88,36 +88,40 @@ A piece is a folder with `piece.json` and one print file for each shape it comes
 
 Someone's own photo, made into art by an AI, then hung and printed like any other picture. Off until it is switched on.
 
-- **Server:** `looks.js` runs it, `look-check.js` says no, `look-maker.js` is the only file that knows the AI company, `look-menu.js` reads the menu, `device.js` ties free tries to one iPhone. They run as a function of their own, `looks`, because only that one may use the AI key.
+- **Server:** `looks.js` runs it, `look-check.js` says no, `look-fal.js` is the only file that knows the AI company (`look-maker.js` stands in for it), `look-menu.js` reads the menu, `device.js` ties free tries to one iPhone. They run as a function of their own, `looks`, because only that one may use the AI key.
 - **The menu** (looks, prompts, the text people agree to, blocked words, the cards on the home screen) is not in this repo. `tools/looks.js` checks it and puts it live.
 - **A look is a new scene, not a filter.** Each has a prompt for pets and one for people; the check of the photo says which. Nothing is ever written on a picture: no title, no name, no signs. The scene fills it edge to edge, and one with letters in it is thrown away and costs no try.
+- **18 or older:** fal wants everyone who uses an app built on it to be 18. With `adult` in the menu the app asks once, before the first look, and the server refuses one without that yes and keeps it with the job. "Not yet" leads back to plain prints, which ask nobody's age.
+- **Photos with kids** are refused unless three things are there: `LOOK_KIDS=ready`, `guardian` in the menu, and a model for the second opinion on age. Then the phone asks "Any kids in this photo?" when it sees a person in it, and whoever sends it says they are the parent or have the parent's OK. If they said no and either check thinks somebody may be under 18, the question comes back and nothing is made. With a kid in it: only looks with `kids: true`, never their own words, `kidsAlways` added to the prompt, five more questions about the result, and the picture is gone within two hours. A photo that is refused as sexual and may show a minor logs an error with `alert: look-child`.
+- **Every check is asked twice,** of two different models: a photo and a result by the checker and by a model made to spot nudity, words by two checkers, age by the checker and by a model that is asked nothing else. One yes from either is a no from us, and a check that breaks stops the picture.
 - **App:** `LookStudio.swift` talks to the server, `LookView.swift` has the screens and the cards.
-- **What the phone sends:** `POST /v1/looks` with `agreed` (the version of the text they said yes to) and `look` (an ID from the menu), or `words` in place of `look`. A `name` from an older build is ignored and not kept.
+- **What the phone sends:** `POST /v1/looks` with `agreed` (the version of the text they said yes to) and `look` (an ID from the menu), or `words` in place of `look`, plus `adult` and `guardian`, the versions of those two texts, when they apply. A `name` from an older build is ignored and not kept.
 - **IDs of the looks:** `royal`, `monster`, `astronaut`, `outlaw`, `anime`, `fight`. A sample in the app is `sample-look-<id>.jpg`. The pictures always come back tall, 3 by 4.
 - **What prints is what they saw.** The picture is made once. An order enlarges that same picture and compares the two before it is kept; nothing is made anew.
-- **The photo** is never stored. The finished picture goes after a day, a reported one after a week.
+- **The photo** is never stored. The finished picture goes after a day, a reported one after a week. With kids in it: an hour and a day, plus up to an hour until the sweep.
 
 In the app nothing of it shows until the menu says it is on. Debug builds are the exception: they show the cards and the looks with samples, and say that the AI isn't connected when one is picked (`v2/Arthouse/Samples/`), which are left out of release builds. Until it is on, "Your pic" goes straight to the sizes.
 
 **The samples** are remakes an AI made from two photos on Pexels: a [corgi](https://www.pexels.com/photo/portrait-of-corgi-14730837/) by Alina Skazka and a [cat](https://www.pexels.com/photo/cat-looking-right-into-camera-lens-16565464/) by Betül Şengel. The [Pexels license](https://www.pexels.com/license/) allows use in an app and changing them, with no credit needed (read 2026-12-30). Both are cropped, with more of the plain wall added on top. The couple on the anime card doesn't exist: an AI made that photo too, on 2026-12-30. No pictures of real people in here without their written yes.
 
-To switch it on: set the secrets `OPENAI_KEY` and `DEVICE_KEY`, take the `//` off the last line of `functions/index.js`, put a menu live, deploy.
+To switch it on: set the secrets `FAL_KEY` and `DEVICE_KEY`, take the `//` off the last line of `functions/index.js`, put a menu live, deploy.
 
 | Setting | Starts as | What it does |
 |---|---|---|
-| `LOOKS` | `off` | `off`, `pretend` (free stand-in, refused while selling is live) or `openai` |
-| `LOOK_MODEL`, `LOOK_QUALITY`, `LOOK_CHECK_MODEL` | | Which model makes them, how finely, and which one checks |
-| `LOOK_KIDS` | `no` | `ready` allows photos with kids, with the ready looks only. Only once the AI company keeps no photos |
+| `LOOKS` | `off` | `off`, `pretend` (free stand-in, refused while selling is live) or `fal`, which wants `adult` in the menu |
+| `LOOK_MODEL`, `LOOK_MODEL_MORE` | , `{}` | Which model on fal makes them, and settings that go along as JSON, like `{"num_inference_steps":40}` |
+| `LOOK_CHECK_MODEL`, `LOOK_SECOND_MODEL`, `LOOK_YOUNG_MODEL` | see `looks-index.js` | Which ones check. The three it starts with run at fal itself, none is OpenAI's |
+| `LOOK_KIDS` | `no` | `ready` allows photos with kids, with the looks for them only. Also needs `guardian` in the menu |
 | `LOOKS_FREE`, `LOOKS_PER_ORDER` | 3, 10 | Tries for everyone, and more for each paid order |
 | `LOOKS_PER_DAY` | 100 | Everyone together. This is the spending cap: at 80% and at the end it logs an error with `alert: looks-cap` |
 | `LOOK_ASKS_PER_PERSON`, `LOOK_REFUSALS_PER_PERSON` | 20, 6 | Daily limits per person |
 | `DEVICE_KEY_ID` | | Apple's DeviceCheck key. Empty: free tries follow the guest account only |
 
-A reported picture logs an error with `alert: look-reported`. Someone has to look at it within the week. Both alerts need a log alert in Cloud Monitoring on `jsonPayload.alert`.
+A reported picture logs an error with `alert: look-reported`. Someone has to look at it within the week, or within a day if there is a kid in it. These alerts and `look-child` need a log alert in Cloud Monitoring on `jsonPayload.alert`.
 
 ### Try the looks on one phone
 
-A trial that goes online without the shop, orders, the printer or any of their keys. It reaches the same model through fal, with a fixed amount of money that never fills up again (`purse.js`), and answers only a phone whose App Check debug token is registered. Photos with kids are refused. It has a database of its own, `looks`, and leaves the rules and data of version 1 alone. fal wants everyone who uses an app built on it to be 18, so this is not for the App Store.
+A trial that goes online without the shop, orders, the printer or any of their keys. It runs whichever models its `trial.json` names (without any, the ones it started with), with a fixed amount of money that never fills up again (`purse.js`), and answers only a phone whose App Check debug token is registered. Photos with kids are refused and nobody is asked their age, unless `trial.json` says `"adult": true` and `"kids": true`. It has a database of its own, `looks`, and leaves the rules and data of version 1 alone.
 
 ```sh
 # 1. Look first. All of this only reads.
@@ -153,7 +157,7 @@ cd functions && npm ci && cd ../rules-test && npm ci && cd ..
 firebase emulators:exec --project demo-arthouse --only firestore,storage "npm --prefix functions test && node --test rules-test/rules.test.js"
 ```
 
-Stripe, the printer and the file store are stand-ins; the database is the real emulator. 87 server tests and 12 rules tests pass (2026-12-30). firebase-tools 16 needs Java 25; version 15 runs on 21.
+Stripe, the printer and the file store are stand-ins; the database is the real emulator. 98 server tests and 12 rules tests pass (2026-12-30). firebase-tools 16 needs Java 25; version 15 runs on 21.
 
 ## Logs
 
@@ -225,6 +229,8 @@ Checked 2026-12-30, before the first deploy. Version 2.0.0, nothing is live.
 | Photo looks: someone else's picture | Pass, tested: 404. The file itself is closed by the rules |
 | Photo looks: nothing is sent without a yes to the current text; photo not stored; no location in it | Pass, tested |
 | Photo looks: a check that fails or answers in part stops the picture | Pass, tested |
+| Photo looks: nothing is made for someone who hasn't said they are 18, once the menu asks | Pass, tested |
+| Photo looks: photos with kids refused while any safeguard is missing; with all of them, only the looks for kids | Pass, tested with stand-ins, not with the real checkers |
 | Photo looks: tried with the real AI company | **Not checked**, needs a key |
 | Photo looks: a spending limit at the AI company | **Not checked**, needs its console |
 | App Attest is on for the app ID | **Not checked**, needs Apple's developer site |

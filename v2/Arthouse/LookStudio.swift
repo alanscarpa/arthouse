@@ -1,6 +1,7 @@
 import DeviceCheck
 import SwiftUI
 import UIKit
+import Vision
 
 /// The part of a picture that has to show: its middle and how wide it is, all from 0 to 1.
 struct LookFocus: Decodable, Equatable {
@@ -17,6 +18,8 @@ struct LookMenu: Decodable {
         let name: String
         let line: String
         let picture: URL?
+        /// Fine for a photo with kids in it. Nil while those are off.
+        var kids: Bool?
     }
 
     /// One card at the top of the home screen: a photo, and what became of it.
@@ -39,6 +42,12 @@ struct LookMenu: Decodable {
         let text: String
     }
 
+    /// Something said yes to with one tap. The version goes along with the photo.
+    struct Yes: Decodable {
+        let version: String
+        let text: String
+    }
+
     let on: Bool
     let looks: [Look]
     let cards: [Card]
@@ -47,6 +56,10 @@ struct LookMenu: Decodable {
     let perOrder: Int?
     let words: Words?
     let agree: Agree?
+    /// Asked once, before the first look: are they 18? Nil while the server doesn't ask.
+    var adult: Yes?
+    /// For photos with kids: a parent sends it, or somebody with a parent's OK. Nil while those are off.
+    var guardian: Yes?
 }
 
 extension LookMenu {
@@ -102,11 +115,13 @@ final class LookStudio: ObservableObject {
             case making
             case done(Made)
             /// `refused`: we said no. Otherwise it broke. Neither costs a try.
-            case failed(String, refused: Bool)
+            /// `asksAboutKids`: the server saw somebody who may be under 18, and nobody told it.
+            case failed(String, refused: Bool, asksAboutKids: Bool)
         }
 
         let photo: Picture
         let choice: LookChoice
+        let hasKids: Bool
         var state = State.making
     }
 
@@ -127,12 +142,14 @@ final class LookStudio: ObservableObject {
     enum Trouble: LocalizedError {
         /// The server's friendly no. It cost no try.
         case refused(String)
+        case asksAboutKids
         case noTries
         case lost
 
         var errorDescription: String? {
             switch self {
             case .refused(let words): return words
+            case .asksAboutKids: return "Is somebody in this photo under 18?"
             case .noTries: return "You’re out of tries. A print gets you more."
             case .lost: return "The connection dropped. If it was finished, you still have your try. Give it another go."
             }
@@ -151,6 +168,10 @@ final class LookStudio: ObservableObject {
     @Published var isWatched = false
     private var work: Task<Void, Never>?
     @AppStorage("looks.agreed") private var agreedVersion = ""
+    /// The version of the question they answered with "I'm 18 or older". Their age itself is never asked.
+    @AppStorage("looks.adult") private var adultVersion = ""
+    /// When they said they aren't. Holds for a day, so a second tap doesn't change the answer.
+    @AppStorage("looks.tooYoung") private var tooYoungAt = 0.0
 
     var isOn: Bool { menu?.on == true && menu?.agree != nil }
 
@@ -168,6 +189,10 @@ final class LookStudio: ObservableObject {
         #endif
     }
 
+    /// The server doesn't ask, or they said they are 18.
+    var isAdult: Bool { menu?.adult.map { $0.version == adultVersion } ?? true }
+    var saidTooYoung: Bool { !isAdult && Date.now.timeIntervalSince1970 - tooYoungAt < 24 * 3600 }
+
     var hasAgreed: Bool { menu?.agree.map { $0.version == agreedVersion } ?? false }
 
     init() {
@@ -176,12 +201,13 @@ final class LookStudio: ObservableObject {
 
     // MARK: One at a time
 
-    func start(_ photo: Picture, _ choice: LookChoice) {
+    /// `hasKids`: they told us somebody in it is under 18, and that they are the parent or have the parent's OK.
+    func start(_ photo: Picture, _ choice: LookChoice, hasKids: Bool = false) {
         guard job == nil || !isMaking else { return }
-        job = Job(photo: photo, choice: choice)
+        job = Job(photo: photo, choice: choice, hasKids: hasKids)
         work = Task {
             do {
-                let made = try await Trace.tap("photo look") { try await make(photo, choice) }
+                let made = try await Trace.tap("photo look") { try await make(photo, choice, hasKids) }
                 guard !Task.isCancelled else { return }
                 keep(made, from: photo)
                 job?.state = .done(made)
@@ -190,13 +216,15 @@ final class LookStudio: ObservableObject {
                 guard !Task.isCancelled else { return }
                 PhoneLog.step("no photo look", ["error": LogText.reason(error)])
                 var refused = false
+                var asks = false
                 if case Trouble.refused = error { refused = true }
+                if case Trouble.asksAboutKids = error { asks = true }
                 switch error {
-                case Trouble.refused, Trouble.noTries: break // counted where the server said so
+                case Trouble.refused, Trouble.noTries, Trouble.asksAboutKids: break // counted where the server said so
                 default:
                     PhoneLog.fail("photo look not made", error)
                 }
-                job?.state = .failed((error as? LocalizedError)?.errorDescription ?? "Something broke on our end.", refused: refused)
+                job?.state = .failed((error as? LocalizedError)?.errorDescription ?? "Something broke on our end.", refused: refused, asksAboutKids: asks)
             }
         }
     }
@@ -245,6 +273,30 @@ final class LookStudio: ObservableObject {
 
     // MARK: The yes
 
+    /// Their answer to "Are you 18 or older?".
+    func say(isAdult: Bool) {
+        guard let adult = menu?.adult else { return }
+        objectWillChange.send()
+        adultVersion = isAdult ? adult.version : ""
+        tooYoungAt = isAdult ? 0 : Date.now.timeIntervalSince1970
+    }
+
+    /// Whether to ask about kids before this photo goes anywhere: somebody is in it, as far as this
+    /// phone can tell. Pets and places aren't asked about. When it can't tell, we ask.
+    func shouldAskAboutKids(_ photo: Picture) async -> Bool {
+        guard menu?.guardian != nil else { return false }
+        let image = photo.shown
+        return await Task.detached(priority: .userInitiated) { () -> Bool in
+            let faces = VNDetectFaceRectanglesRequest()
+            let people = VNDetectHumanRectanglesRequest()
+            people.upperBodyOnly = true
+            do {
+                try VNImageRequestHandler(cgImage: image).perform([faces, people])
+            } catch { return true }
+            return !(faces.results ?? []).isEmpty || !(people.results ?? []).isEmpty
+        }.value
+    }
+
     func agree() {
         guard let agree = menu?.agree else { return }
         objectWillChange.send()
@@ -273,8 +325,8 @@ final class LookStudio: ObservableObject {
     }
 
     /// Takes half a minute or so. The picture that comes back is the one that gets printed.
-    private func make(_ photo: Picture, _ choice: LookChoice) async throws -> Made {
-        guard hasAgreed, let agree = menu?.agree else { throw Trouble.refused("Say yes to how your photo is used first.") }
+    private func make(_ photo: Picture, _ choice: LookChoice, _ hasKids: Bool) async throws -> Made {
+        guard isAdult, hasAgreed, let agree = menu?.agree else { throw Trouble.refused("Say yes to how your photo is used first.") }
         // `shown` was drawn anew from the photo, so the location and the rest stayed behind.
         let image = photo.shown
         guard let jpeg = await Task.detached(priority: .userInitiated, operation: { UIImage(cgImage: image).jpegData(compressionQuality: 0.9) }).value else {
@@ -286,6 +338,8 @@ final class LookStudio: ObservableObject {
 
         let device = await Self.deviceToken()
         var want: [String: Any] = ["agreed": agree.version]
+        if let adult = menu?.adult { want["adult"] = adult.version }
+        if hasKids, let guardian = menu?.guardian { want["guardian"] = guardian.version }
         switch choice {
         case .ready(let look): want["look"] = look.id
         case .words(let words): want["words"] = words
@@ -305,16 +359,23 @@ final class LookStudio: ObservableObject {
             }.value
             Track.win("look", ["look": lookID(choice)])
             return Made(id: asked.id, picture: picture, name: name, look: lookID(choice), data: bytes)
-        } catch Backend.Failure.said(let status, let words) where status == 422 {
+        } catch Backend.Failure.said(_, _, let reason) where reason == "refused-kidsAsk" {
+            throw Trouble.asksAboutKids // a question back, not a no
+        } catch Backend.Failure.said(let status, let words, _) where status == 422 {
             Track.event(.lookRefused, ["kind": "rules", "look": lookID(choice)])
             throw Trouble.refused(words)
-        } catch Backend.Failure.said(let status, _) where status == 402 {
+        } catch Backend.Failure.said(let status, _, _) where status == 402 {
             left = 0
             Track.event(.lookRefused, ["kind": "tries", "look": lookID(choice)])
             throw Trouble.noTries
-        } catch Backend.Failure.said(let status, _) where status == 428 {
+        } catch Backend.Failure.said(let status, _, let reason) where status == 428 {
             Track.event(.lookLeft, ["kind": "new-terms", "look": lookID(choice)])
-            agreedVersion = "" // the text changed since: ask again
+            // One of the texts changed since: ask that one again.
+            switch reason {
+            case "adult": adultVersion = ""
+            case "guardian": break
+            default: agreedVersion = ""
+            }
             await load()
             throw Trouble.refused("We changed how we explain this. Have another look and say yes again.")
         }

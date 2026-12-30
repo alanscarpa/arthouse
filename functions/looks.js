@@ -23,6 +23,9 @@ const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 export const KEEP_HOURS = 24;
 export const KEEP_REPORTED_DAYS = 7;
+// With kids in it a picture is only kept in case the connection dropped, or for a person to look at a report.
+export const KEEP_KIDS_HOURS = 1;
+export const KEEP_KIDS_REPORTED_HOURS = 24;
 const WAIT = 15 * 60_000; // for the photo
 const STUCK = 10 * 60_000; // longer than the function may run
 const LONG = 1536; // what we send on: plenty for a face, small enough to be quick
@@ -138,6 +141,9 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
     return new HttpError(422, error.message, { reason: `refused-${error.kind}` });
   };
 
+  /** What this person told us, with the version of the text. Outlives the picture. */
+  const remember = (uid, m) => (m.adult ? triesRef(uid).set({ adult: m.adult.version, adultAt: new Date(now()) }, { merge: true }) : null);
+
   const drop = (id) => bucket.file(madePath(id)).delete({ ignoreNotFound: true });
 
   return {
@@ -146,12 +152,13 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
       const m = await menu();
       if (!m) return { on: false, looks: [], cards: [] };
       const show = (file) => (file ? link(file) : null);
+      const kidsOn = checks.kidsOn(m);
       return {
         on: true, left: await left(uid), free: limits.free, perOrder: limits.perOrder,
-        looks: m.looks.map(({ id, name, line, picture }) => ({ id, name, line, picture: show(picture) })),
+        looks: m.looks.map(({ id, name, line, picture, kids }) => ({ id, name, line, picture: show(picture), ...(kidsOn ? { kids } : {}) })),
         words: m.words ? { hint: m.words.hint } : null,
         cards: m.cards.map((c) => ({ ...c, before: show(c.before), after: show(c.after) })),
-        agree: m.agree,
+        agree: m.agree, adult: m.adult, guardian: kidsOn ? m.guardian : null,
       };
     },
 
@@ -160,10 +167,21 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
       const m = await open();
       // Apple's rule and ours: nobody's photo goes on without a yes to this very text.
       if (body?.agreed !== m.agree.version) throw new HttpError(428, 'Say yes to how your photo is used first.', { reason: 'agree' });
+      // And only from someone who said they are 18.
+      if (m.adult && body.adult !== m.adult.version) throw new HttpError(428, 'Photo looks are for people who are 18 or older.', { reason: 'adult' });
+      // "There's a kid in it, and I'm the parent or have the parent's OK."
+      const guardian = body.guardian != null;
+      if (guardian && body.guardian !== m.guardian?.version) throw new HttpError(428, 'Have another look at the question about kids.', { reason: 'guardian' });
       const own = body.look == null;
       const look = own ? null : m.looks.find((l) => l.id === body.look);
       if (own ? !m.words || typeof body.words !== 'string' : !look || body.words != null) throw new HttpError(400, 'Pick a look.');
+      if (guardian) {
+        if (!checks.kidsOn(m)) throw saidNo(new Refused('kids', 'photos with kids are off'));
+        if (own) throw saidNo(new Refused('kidsWords', 'own words with a kid'));
+        if (!look.kids) throw saidNo(new Refused('kidsLook', 'not a look for kids'));
+      }
       await meet(uid, body.device);
+      await remember(uid, m);
       if (await left(uid) < 1) throw none();
       await asking(uid);
       if (own) {
@@ -176,7 +194,7 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
       const id = newId();
       await looks.doc(id).create({
         uid, status: 'waiting', look: look?.id ?? 'words', ...(own ? { words: body.words.trim() } : {}),
-        agreed: m.agree.version, tapId: tapId ?? null, madeAt: null, dropAt: new Date(now() + WAIT),
+        agreed: m.agree.version, ...(m.adult ? { adult: m.adult.version } : {}), ...(guardian ? { guardian: m.guardian.version } : {}), tapId: tapId ?? null, madeAt: null, dropAt: new Date(now() + WAIT),
       });
       return { id, left: await left(uid) };
     },
@@ -194,23 +212,25 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
       let spent = false;
       const began = now();
       try {
-        const { kids, who } = await checks.before(photo, m, own);
+        const { kids, who } = await checks.before(photo, m, { own, guardian: doc.get('guardian') != null });
+        if (kids && !look.kids) throw new Refused('kidsLook', 'not a look for kids');
         if (look?.face && !who) throw new Refused('face', 'nobody in it');
         // A function, so "$&" in someone's words stays just that.
-        const prompt = `${own ? m.words.prompt.replace(WORDS, () => JSON.stringify(doc.get('words'))) : look.prompt[who ?? 'people'] ?? look.prompt}\n\n${m.always}`;
+        const prompt = `${own ? m.words.prompt.replace(WORDS, () => JSON.stringify(doc.get('words'))) : (kids && who === 'people' && look.prompt.kids) || (look.prompt[who ?? 'people'] ?? look.prompt)}\n\n${m.always}${kids ? `\n\n${m.kidsAlways}` : ''}`;
         const [width, height] = wide && !look?.tall ? SIZE.wide : SIZE.tall;
         spent = true;
         const { bytes: raw, tokens } = await maker.paint({ photo, prompt, width, height, uid });
         const made = await sharp(raw, { limitInputPixels: MOST_PIXELS }).resize(width, height, { fit: 'cover' }).flatten({ background: '#ffffff' }).toColourspace('srgb').jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer();
-        await checks.after(photo, made, m);
+        await checks.after(photo, made, m, { withKids: kids });
         await bucket.file(madePath(id)).save(made, { resumable: false, contentType: 'image/jpeg', metadata: { cacheControl: 'private, no-store' } });
-        await doc.ref.update({ status: 'done', words: FieldValue.delete(), madeAt: new Date(now()), dropAt: new Date(now() + KEEP_HOURS * HOUR) });
+        await doc.ref.update({ status: 'done', words: FieldValue.delete(), madeAt: new Date(now()), dropAt: new Date(now() + (kids ? KEEP_KIDS_HOURS : KEEP_HOURS) * HOUR), ...(kids ? { kids } : {}) });
         log.info('photo look made', { lookId: id, look: doc.get('look'), kids, by: maker.name, ms: now() - began, tokens });
         if (device && deviceToken && used === limits.free) await device.mark(deviceToken).catch(lost('device not marked'));
         return { id, status: 'done', left: Math.max(0, most - used), width, height };
       } catch (error) {
         const refused = error instanceof Refused;
-        await giveBack(uid, doc.ref, refused ? 'refused' : 'failed', { refused, unspent: !spent })
+        // A question back is no refusal, so it doesn't count towards the day's.
+        await giveBack(uid, doc.ref, refused ? 'refused' : 'failed', { refused: refused && error.kind !== 'kidsAsk', unspent: !spent })
           .catch(lost('try not given back yet, the sweep will'));
         if (refused) throw saidNo(error, { lookId: id, look: doc.get('look') });
         throw error;
@@ -235,7 +255,7 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
       const doc = await owned(uid, id);
       const because = WHYS.includes(body?.why) ? body.why : 'other';
       if (doc.get('status') !== 'done') throw new HttpError(404, 'That picture isn’t here any more.', { reason: 'gone' });
-      await doc.ref.update({ reported: because, dropAt: new Date(now() + KEEP_REPORTED_DAYS * DAY) });
+      await doc.ref.update({ reported: because, dropAt: new Date(now() + (doc.get('kids') ? KEEP_KIDS_REPORTED_HOURS * HOUR : KEEP_REPORTED_DAYS * DAY)) });
       log.error('a picture was reported', { alert: 'look-reported', lookId: id, look: doc.get('look'), because });
       return { ok: true };
     },

@@ -24,7 +24,7 @@ enum Track {
             switch failure {
             case .offline: code = "offline"
             case .notReady: code = "not-ready"
-            case .said(let status, _): code = "server \(status)"
+            case .said(let status, _, _): code = "server \(status)"
             }
         } else if let error {
             let known = error as NSError

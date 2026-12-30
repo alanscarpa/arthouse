@@ -1,18 +1,41 @@
-// The same model and the same questions as look-maker.js, reached through fal. For the trial on one
-// phone only (looks-trial.js): fal wants everyone who uses an app built on it to be 18, so the shop
-// itself goes straight to the maker.
+// The company that runs the models that make and check the pictures: fal. The only file that knows it,
+// so another one can take its place. `pretend` (look-maker.js) stands in for it without a key.
 //
-// The photo goes along inside the request, never as a link. fal is asked to keep neither what we
-// send nor what comes back.
+// Which models it uses are settings. The photo goes along inside the request, never as a link, and
+// fal is asked to keep neither what we send nor what comes back. fal wants everyone who uses an app
+// built on it to be 18, which is what `adult` in the menu is for.
 
+import sharp from 'sharp';
 import { HttpError } from './errors.js';
 import { Refused, QUESTIONS } from './look-check.js';
 
 const SORRY = 'That didn’t work. Try again in a minute.';
 const dataUrl = (jpeg) => `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+const odd = (detail, cause) => new HttpError(502, SORRY, { detail, cause });
 
-/** `pay(cents, what)` runs before every call and throws when the money is used up (purse.js). */
-export function fal({ key, imageModel, quality, checkModel, pay, prices, log = () => {}, fetch: get = fetch }) {
+// A checker with a name like "nvidia/nemotron-3-5-super/vision" runs at fal itself. Any other name goes
+// through the router there, to whoever offers that model.
+const AT_FAL = /^nvidia\//;
+const ROUTER = 'openrouter/router/vision';
+const NUDITY = 'fal-ai/x-ailab/nsfw';
+
+/** Two pictures as one, the first on the left, for a checker that looks at one at a time. */
+export async function sideBySide(pictures) {
+  const HIGH = 1024;
+  const parts = await Promise.all(pictures.map((p) => sharp(p).resize({ height: HIGH }).toBuffer({ resolveWithObject: true })));
+  let left = 0;
+  const placed = parts.map(({ data, info }) => { const at = { input: data, left, top: 0 }; left += info.width + 24; return at; });
+  return sharp({ create: { width: left - 24, height: HIGH, channels: 3, background: '#ffffff' } }).composite(placed).jpeg({ quality: 90 }).toBuffer();
+}
+const nothing = () => sharp({ create: { width: 64, height: 64, channels: 3, background: '#ffffff' } }).jpeg().toBuffer();
+
+/**
+ * `imageModel` makes the picture and `more` goes along with it as is (steps, quality).
+ * `checkModel` answers the questions. `secondModel` gives the second opinion on words, `youngModel` on age;
+ * without them that opinion isn't there, and photos with kids stay closed (look-check.js).
+ * `pay(cents, what)` runs before every call and throws when the money is used up (purse.js).
+ */
+export function fal({ key, imageModel, more = {}, checkModel, secondModel = null, youngModel = null, pay = async () => {}, prices = { paint: 1, ask: 1 }, log = () => {}, fetch: get = fetch }) {
   async function call(path, body, seconds) {
     let response;
     try {
@@ -26,13 +49,26 @@ export function fal({ key, imageModel, quality, checkModel, pay, prices, log = (
         },
         body: JSON.stringify(body),
       });
-    } catch (cause) { throw new HttpError(502, SORRY, { cause, detail: path }); }
+    } catch (cause) { throw odd(path, cause); }
     const answer = await response.json().catch(() => null);
     log({ path, status: response.status, units: response.headers.get('x-fal-billable-units'), usage: answer?.usage ?? null });
     if (response.ok && answer) return answer;
     const first = Array.isArray(answer?.detail) ? answer.detail[0] : null;
     if (first?.type === 'content_policy_violation') throw new Refused('made', 'the maker refused');
-    throw new HttpError(502, SORRY, { detail: `${path}: ${response.status} ${first?.type ?? ''} ${first?.msg ?? (typeof answer?.detail === 'string' ? answer.detail : '')}` });
+    throw odd(`${path}: ${response.status} ${first?.type ?? ''} ${first?.msg ?? (typeof answer?.detail === 'string' ? answer.detail : '')}`);
+  }
+
+  async function askWith(model, kind, question, { text, pictures = [] }) {
+    await pay(prices.ask, `ask ${kind}`);
+    const two = pictures.length > 1;
+    const one = AT_FAL.test(model);
+    const system_prompt = `${two && one ? 'The first picture is on the left, the second on the right.\n\n' : ''}${question}\n\nAnswer with one JSON object and nothing else. Its keys are exactly: ${QUESTIONS[kind].join(', ')}. Every value is true or false.`;
+    const prompt = text ? JSON.stringify({ words: text }) : two ? 'The two pictures.' : 'The photo.';
+    const answer = one
+      ? await call(model, { system_prompt, prompt, image_url: dataUrl(two ? await sideBySide(pictures) : pictures[0] ?? await nothing()), max_tokens: 1000, temperature: 0 }, 45)
+      : await call(ROUTER, { model, max_tokens: 2000, system_prompt, prompt, image_urls: pictures.map(dataUrl) }, 45);
+    const said = String(answer.output ?? '');
+    try { return JSON.parse(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1)); } catch (cause) { throw odd('the checker did not answer in the right shape', cause); }
   }
 
   return {
@@ -40,25 +76,39 @@ export function fal({ key, imageModel, quality, checkModel, pay, prices, log = (
     async paint({ photo, prompt, width, height }) {
       await pay(prices.paint, 'paint');
       const answer = await call(imageModel, {
-        prompt, image_urls: [dataUrl(photo)], image_size: { width, height }, quality, num_images: 1, output_format: 'png', sync_mode: true,
+        ...more, prompt, [imageModel.includes('hidream') ? 'reference_image_urls' : 'image_urls']: [dataUrl(photo)],
+        image_size: { width, height }, num_images: 1, output_format: 'png', sync_mode: true,
       }, 145);
+      // Their own filter doesn't say no: it hands back a black picture.
+      if ([answer.has_nsfw_concepts ?? []].flat().some(Boolean)) throw new Refused('made', 'their filter');
       // Asked for in the answer itself (sync_mode). A link would be a copy on their side.
       const [, text] = /^data:image\/\w+;base64,([A-Za-z0-9+/=]+)$/.exec(answer.images?.[0]?.url ?? '') ?? [];
-      if (!text) throw new HttpError(502, SORRY, { detail: 'no picture in the answer' });
+      if (!text) throw odd('no picture in the answer');
       return { bytes: Buffer.from(text, 'base64'), tokens: null };
     },
-    // fal has no free moderation service. The questions below cover the same ground.
-    moderate: async () => [],
-    async ask(kind, question, { text, pictures = [] }) {
-      await pay(prices.ask, `ask ${kind}`);
-      const answer = await call('openrouter/router/vision', {
-        model: checkModel, max_tokens: 2000,
-        system_prompt: `${question}\n\nAnswer with one JSON object and nothing else. Its keys are exactly: ${QUESTIONS[kind].join(', ')}. Every value is true or false.`,
-        prompt: text ? JSON.stringify({ words: text }) : pictures.length > 1 ? 'The two pictures.' : 'The photo.',
-        image_urls: pictures.map(dataUrl),
-      }, 45);
-      const said = String(answer.output ?? '');
-      try { return JSON.parse(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1)); } catch (cause) { throw new HttpError(502, SORRY, { cause, detail: 'the checker did not answer in the right shape' }); }
+
+    /** The second opinion: a model made to spot nudity for pictures, another checker for words. */
+    async moderate({ text, picture, question }) {
+      if (!secondModel) return [];
+      if (picture) {
+        await pay(prices.ask, 'nudity');
+        const [bare] = (await call(NUDITY, { image_urls: [dataUrl(picture)] }, 30)).has_nsfw_concepts ?? [];
+        if (typeof bare !== 'boolean') throw odd('no answer about nudity');
+        return bare ? ['nudity'] : [];
+      }
+      const said = await askWith(secondModel, 'words', question, { text });
+      if (!QUESTIONS.words.every((q) => typeof said[q] === 'boolean')) throw odd('the second checker left parts out');
+      return ['sexual', 'undress', 'demeaning', 'hateful', 'violent', 'changesAge'].filter((q) => said[q]);
     },
+
+    ask: (kind, question, about) => askWith(checkModel, kind, question, about),
+
+    /** Anything but a plain no counts as yes. */
+    young: youngModel && (async (question, picture) => {
+      await pay(prices.ask, 'age');
+      const { output } = await call(youngModel, { prompt: question, image_url: dataUrl(picture), reasoning: false, temperature: 0 }, 30);
+      if (typeof output !== 'string' || !output.trim()) throw odd('no answer about age');
+      return !/^\W*no\b(?!\W+(way|idea|clear))/i.test(output);
+    }),
   };
 }

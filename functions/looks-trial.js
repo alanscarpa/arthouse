@@ -29,8 +29,10 @@ const SAMPLES = /^\/samples\/([a-z0-9-]{1,60}\.jpg)$/;
 
 const here = (path) => new URL(`./trial/${path}`, import.meta.url);
 let kept = null;
-// Comes with the menu: the most that may ever be spent, all of it together, and what each call takes
-// out of it. Fixed when the trial is put together, so changing it takes another deploy.
+// What the trial started with.
+const OLD = { image: 'openai/gpt-image-2.5/sunburst/edit', more: { quality: 'high' }, check: 'openai/gpt-6-luna' };
+// Comes with the menu: the most that may ever be spent, all of it together, what each call takes
+// out of it, which models run (look-fal.js), and whether the questions about age and kids are on. Fixed when the trial is put together, so changing it takes another deploy.
 const money = () => JSON.parse(readFileSync(here('trial.json'), 'utf8'));
 const menu = () => (kept ??= checkMenu(JSON.parse(readFileSync(here('menu.json'), 'utf8'))));
 
@@ -38,14 +40,14 @@ let once = null;
 function getLooks() {
   if (once) return once;
   const db = getFirestore(getApp(), 'looks');
-  const { mostCents, prices } = money();
+  const { mostCents, prices, models = OLD, kids } = money();
   const maker = fal({
-    key: FAL_KEY.value().trim(), imageModel: 'openai/gpt-image-2.5/sunburst/edit', quality: 'high', checkModel: 'openai/gpt-6-luna',
+    key: FAL_KEY.value().trim(), imageModel: models.image, more: models.more, checkModel: models.check, secondModel: models.second, youngModel: models.young,
     pay: createPurse({ db, most: mostCents }), prices, log: (fields) => log.info('fal answered', fields),
   });
   once = createLooks({
     db, bucket: chunks(db), FieldValue, maker, live: false, device: null, menu: async () => menu(),
-    checks: createChecks({ ask: maker.ask, moderate: maker.moderate, kids: () => 'no' }),
+    checks: createChecks({ ask: maker.ask, moderate: maker.moderate, young: maker.young, kids: () => (kids === true ? 'ready' : 'no') }),
     limits: { free: 50, perOrder: 0, perDay: 50, asksPerPerson: 80, refusalsPerPerson: 25 },
   });
   return once;
