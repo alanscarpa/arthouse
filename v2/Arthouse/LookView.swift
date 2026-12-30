@@ -90,18 +90,18 @@ struct LookCards: View {
 
 #if DEBUG
 extension LookCards.Face {
-    /// Real ones, made by the AI from two pet photos, so the cards can be seen before the server is on.
+    /// Real ones, made by the AI, so the cards can be seen before the server is on.
     /// Left out of release builds (project.yml).
     static var samples: [LookCards.Face] {
-        func one(_ photo: String, _ look: String, _ name: String, _ headline: String) -> LookCards.Face? {
+        func one(_ photo: String, _ look: String, _ name: String, _ headline: String, _ shows: LookFocus = LookFocus(x: 0.42, y: 0.7, wide: 0.78)) -> LookCards.Face? {
             guard let before = Bundle.main.url(forResource: "sample-\(photo)-a", withExtension: "jpg"), let after = LookMenu.sample(look) else { return nil }
-            return LookCards.Face(id: look, before: before, after: after, name: name, headline: headline, line: "Your photo as art, 3 free", button: "Use my pic", beforeFocus: LookFocus(x: 0.42, y: 0.7, wide: 0.78), look: look)
+            return LookCards.Face(id: look, before: before, after: after, name: name, headline: headline, line: "Your photo as art, 3 free", button: "Use my pic", beforeFocus: shows, look: look)
         }
         return [
             one("dog", "royal", "Royal portrait", "Always knew it."),
             one("cat", "monster", "Monster movie", "Big cat energy."),
             one("dog", "fight", "Fight night", "Round one."),
-            one("couple", "anime", "Anime hero", "Main characters."),
+            one("couple", "anime", "Anime hero", "Main characters.", LookFocus(x: 0.55, y: 0.5, wide: 0.85)),
         ].compactMap { $0 }
     }
 }
