@@ -2,7 +2,7 @@
 
 A small test app that puts a print on a plain wall in six different ways and shows how far off each one is. It is separate from ArtHouse and has only a debug build, so it can't be sent to the App Store by accident.
 
-**Not compiled yet.** It was written without Xcode. The files were checked for Swift syntax, and the wall maths was checked in Python on made-up walls. Nothing has been tried on a phone.
+**Compiles and opens on an iPhone 16 Pro** (Xcode 27.2, 2026-12-30), with no fixes needed. The wall maths was checked in Python on made-up walls. The wall test below hasn't been done yet.
 
 `WallPlacement.swift` is the part to keep. It needs only ARKit and simd, so it can be copied into the app as it is. The rest is the test screen.
 
