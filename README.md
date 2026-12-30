@@ -84,7 +84,7 @@ Someone's own photo, made into art by an AI, then hung and printed like any othe
 - **What prints is what they saw.** The picture is made once. An order enlarges that same picture and compares the two before it is kept; nothing is made anew.
 - **The photo** is never stored. The finished picture goes after a day, a reported one after a week.
 
-In the app nothing of it shows until the menu says it is on. Debug builds are the exception: they show the cards with drawn stand-ins (`v2/Arthouse/Samples/`, from Unsplash photos by Anita Peeples, Mikhail Vasilyev and Levi Guzman), which are left out of release builds. Until it is on, "Your pic" goes straight to the sizes.
+In the app nothing of it shows until the menu says it is on. Debug builds are the exception: they show the cards and the six looks with drawn stand-ins, and say that the AI isn't connected when one is picked (`v2/Arthouse/Samples/`, from Unsplash photos by Anita Peeples, Mikhail Vasilyev and Levi Guzman), which are left out of release builds. Until it is on, "Your pic" goes straight to the sizes.
 
 To switch it on: set the secrets `OPENAI_KEY` and `DEVICE_KEY`, take the `//` off the last line of `functions/index.js`, put a menu live, deploy.
 

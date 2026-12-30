@@ -40,6 +40,21 @@ struct LookMenu: Decodable {
     let agree: Agree?
 }
 
+#if DEBUG
+extension LookMenu {
+    static let practice: LookMenu = {
+        func look(_ id: String, _ name: String, _ line: String) -> Look {
+            Look(id: id, name: name, line: line, picture: Bundle.main.url(forResource: "sample-look-\(id)", withExtension: "jpg"))
+        }
+        let looks = [
+            look("royal", "Royal", "An old painting, with a crown"), look("anime", "Anime", "Big eyes, big sky"), look("loud", "Loud", "Four loud colors"),
+            look("comic", "Comic", "Ink and dots"), look("album", "Album cover", "Greatest hits"), look("paper", "Cut paper", "Scissors and glue"),
+        ]
+        return LookMenu(on: false, looks: looks, cards: [], left: nil, free: nil, perOrder: nil, words: Words(hint: "Or say it: on the moon"), agree: nil)
+    }()
+}
+#endif
+
 /// How someone wants their photo to look: one of ours, or their own words.
 enum LookChoice: Hashable {
     case ready(LookMenu.Look)
@@ -124,6 +139,18 @@ final class LookStudio: ObservableObject {
     @AppStorage("looks.agreed") private var agreedVersion = ""
 
     var isOn: Bool { menu?.on == true && menu?.agree != nil }
+
+    /// What there is to pick from. Debug builds show the looks before the AI is connected, with drawn
+    /// samples; picking one then says so. Release builds show nothing until the server says it is on.
+    var offer: LookMenu? {
+        if isOn { return menu }
+        #if DEBUG
+        return .practice
+        #else
+        return nil
+        #endif
+    }
+
     var hasAgreed: Bool { menu?.agree.map { $0.version == agreedVersion } ?? false }
 
     init() {

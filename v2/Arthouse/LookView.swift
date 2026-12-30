@@ -245,6 +245,7 @@ struct LookFlow: View {
     @State private var words = ""
     @State private var noTries = false
     @State private var isBusy = false
+    @State private var notYet = false
     @State private var hasBegun = false
     @FocusState private var typing: Bool
 
@@ -287,13 +288,17 @@ struct LookFlow: View {
             }
         }
         .alert("That’s all the free ones.", isPresented: $noTries) {} message: { Text("Order any print and get \(studio.menu?.perOrder ?? 10) more. Leaving your photo as it is never uses one.") }
+        .alert("The AI isn’t connected yet.", isPresented: $notYet) {
+            Button("Hang it as is") { hangAsIs() }
+            Button("Back", role: .cancel) {}
+        } message: { Text("The looks here are drawn samples. Your photo can hang on the wall just as it is.") }
         .alert("One at a time. Still on the last one.", isPresented: $isBusy) {}
         .onAppear {
             studio.isWatched = true
             guard !hasBegun else { return }
             hasBegun = true
             if let made = start.made { return hang(made) }
-            if job == nil, let look = studio.menu?.looks.first(where: { $0.id == start.look }) { choose(.ready(look)) }
+            if studio.isOn, job == nil, let look = studio.menu?.looks.first(where: { $0.id == start.look }) { choose(.ready(look)) }
         }
         .onDisappear { studio.isWatched = false }
         .onChange(of: doneID, initial: true) { _, id in
@@ -305,7 +310,11 @@ struct LookFlow: View {
 
     private func choose(_ choice: LookChoice) {
         typing = false
-        if studio.isMaking { isBusy = true } else if studio.left == 0 { noTries = true } else if studio.hasAgreed { studio.start(photo, choice) } else { asking = choice }
+        if !studio.isOn { notYet = true } else if studio.isMaking { isBusy = true } else if studio.left == 0 { noTries = true } else if studio.hasAgreed { studio.start(photo, choice) } else { asking = choice }
+    }
+
+    private func hangAsIs() {
+        ready = Ready(hanging: Hanging([Subject(source: .photo(photo))], product: Product(size: PrintSize.with(id: "18x24") ?? Product().size)))
     }
 
     private func hang(_ made: LookStudio.Made) {
@@ -322,9 +331,7 @@ struct LookFlow: View {
                     Button("Close", systemImage: "chevron.left") { dismiss() }.labelStyle(.iconOnly).buttonStyle(Pill())
                     Text("Your pic").headline(34)
                 }
-                Button {
-                    ready = Ready(hanging: Hanging([Subject(source: .photo(photo))], product: Product(size: PrintSize.with(id: "18x24") ?? Product().size)))
-                } label: {
+                Button { hangAsIs() } label: {
                     HStack(spacing: 16) {
                         Image(decorative: photo.shown, scale: 1).resizable().scaledToFill().frame(width: 84, height: 112).clipped()
                             .shadow(color: .black.opacity(0.25), radius: 5, y: 4)
@@ -339,11 +346,7 @@ struct LookFlow: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 18)
-                if studio.isOn {
-                    looks
-                } else {
-                    Text("The looks aren’t switched on in this version yet. Your photo hangs and prints as it is.").font(.gabarito(17)).foregroundStyle(Look.quiet).padding(.top, 22)
-                }
+                if studio.offer != nil { looks }
             }
             .padding(Look.side)
         }
@@ -361,7 +364,7 @@ struct LookFlow: View {
         .padding(.top, 26)
         .padding(.bottom, 12)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 3), spacing: 14) {
-            ForEach(studio.menu?.looks ?? []) { look in
+            ForEach(studio.offer?.looks ?? []) { look in
                 Button { choose(.ready(look)) } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         Look.field.aspectRatio(0.75, contentMode: .fit)
@@ -378,7 +381,7 @@ struct LookFlow: View {
             }
         }
         .opacity(studio.left == 0 ? 0.4 : 1)
-        if let own = studio.menu?.words {
+        if let own = studio.offer?.words {
             HStack(spacing: 8) {
                 TextField("", text: $words, prompt: Text(own.hint).foregroundStyle(Look.quietOnPanel))
                     .font(.gabarito(18, .bold))

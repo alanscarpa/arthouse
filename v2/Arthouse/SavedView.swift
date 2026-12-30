@@ -107,7 +107,7 @@ struct YourPicView: View {
             case .success(let picture):
                 Track.event(.photoPicked)
                 // With the photo looks on, they choose first. Without: straight to the wall and the sizes.
-                if looks.isOn { start = LookStart(photo: picture) } else { ready = WallScreen.Ready(hanging: Hanging([Subject(source: .photo(picture))], product: Product(size: PrintSize.with(id: "18x24") ?? Product().size))) }
+                if looks.offer != nil { start = LookStart(photo: picture) } else { ready = WallScreen.Ready(hanging: Hanging([Subject(source: .photo(picture))], product: Product(size: PrintSize.with(id: "18x24") ?? Product().size))) }
             case .failure(let error): trouble = error.localizedDescription
             }
         }
