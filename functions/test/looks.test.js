@@ -272,7 +272,7 @@ test('DeviceCheck is asked the way Apple wants it', async () => {
 const FAMILY = checkMenu({
   always: 'ALWAYS', blocked: [], kidsAlways: 'GENTLE',
   looks: [{ id: 'loud', name: 'Loud', line: 'l', kids: true, prompt: { pets: 'PETS', people: 'PEOPLE', kids: 'KIDS' } }, { id: 'ink', name: 'Ink', line: 'l', prompt: 'INK' }],
-  words: { prompt: 'ASKED {words}', hint: 'h' }, ask: { words: 'w', before: 'b', after: 'a', age: 'AGE', kids: 'k', kidsPhoto: 'PHOTO', kidsAgain: 'AGAIN' },
+  words: { prompt: 'ASKED {words}', hint: 'h' }, ask: { words: 'w', before: 'b', after: 'a', age: 'AGE', kids: 'k', kidsDressed: 'DRESSED' },
   agree: { version: 'v1', company: 'Maker', text: 't' }, adult: { version: 'a1', text: 'Are you?' }, guardian: { version: 'g1', text: 'Is it OK?' },
 });
 const GROWN = { look: 'loud', agreed: 'v1', adult: 'a1' };
@@ -329,7 +329,9 @@ test('with a parent’s OK: only looks for kids, the gentler prompt, stricter ch
   const { id } = await s.go(ann, PARENT);
   assert.equal(s.painted[0].prompt, 'KIDS\n\nALWAYS\n\nGENTLE');
   assert.equal(s.painted[0].kids, true, 'so the maker picks the model for kids');
-  assert.ok(s.asked.some(([kind]) => kind === 'afterKids') && s.asked.filter(([kind]) => kind === 'young').map(([, [q]]) => q).join() === 'PHOTO,AGAIN', 'two more looks, and no question about age');
+  assert.ok(s.asked.some(([kind]) => kind === 'afterKids') && s.asked.filter(([kind]) => kind === 'young').map(([, [q]]) => q).join() === 'DRESSED,DRESSED', 'asked of the photo and of the picture, and no question about age');
+  const [one, two] = s.asked.filter(([kind]) => kind === 'young').map(([, [, picture]]) => picture);
+  assert.ok(!one.equals(two), 'two different pictures');
   assert.equal((await s.doc(id)).guardian, 'g1');
   const yes = (await db.doc(`yeses/${id}`).get()).data();
   assert.deepEqual([yes.uid, yes.guardian, yes.text, Object.keys(yes).sort().join()], [ann, 'g1', 'Is it OK?', 'at,guardian,text,uid,until']);
@@ -360,15 +362,17 @@ test('a picture with a kid in it that is scary, older or less dressed is thrown 
 
 test('with a kid in it, the second pair of eyes stops a photo and a picture the first one let through', async () => {
   const says = { before: { person: true, maybeUnder18: true } };
+  // The first time it is asked it sees the photo, the second time what was made of it.
+  const on = (turn, answer) => { let n = 0; return async () => ((n += 1) === turn ? answer() : false); };
   for (const answer of [true, undefined]) {
-    const photo = family({ says, young: async (q) => (q === 'PHOTO' ? answer : false) }); const ann = person();
+    const photo = family({ says, young: on(1, () => answer) }); const ann = person();
     await assert.rejects(photo.go(ann, PARENT), because('photo'));
     assert.deepEqual([photo.painted.length, await photo.used(ann)], [0, 0]);
-    const made = family({ says, young: async (q) => (q === 'AGAIN' ? answer : false) }); const bea = person();
+    const made = family({ says, young: on(2, () => answer) }); const bea = person();
     await assert.rejects(made.go(bea, PARENT), because('made'));
     assert.deepEqual([made.painted.length, made.files.size, await made.used(bea)], [1, 0, 0]);
   }
-  const down = family({ says, young: async (q) => { if (q === 'AGAIN') throw new Error('gone'); return false; } });
+  const down = family({ says, young: on(2, () => { throw new Error('gone'); }) });
   await assert.rejects(down.go(person(), PARENT));
   assert.equal(down.files.size, 0);
 });
@@ -476,10 +480,10 @@ test('a description that says girl, boy, child or baby stops a photo nobody call
 });
 
 test('a menu for photos with kids needs all its parts', () => {
-  const raw = { always: 'A', blocked: [], looks: [{ id: 'loud', name: 'L', line: 'l', prompt: 'P', kids: true }], ask: { words: 'w', before: 'b', after: 'a', age: 'g', kids: 'k', kidsPhoto: 'p', kidsAgain: 'n' }, kidsAlways: 'K', agree: { version: 'v1', company: 'c', text: 't' }, guardian: { version: 'g1', text: 't' } };
+  const raw = { always: 'A', blocked: [], looks: [{ id: 'loud', name: 'L', line: 'l', prompt: 'P', kids: true }], ask: { words: 'w', before: 'b', after: 'a', age: 'g', kids: 'k', kidsDressed: 'd' }, kidsAlways: 'K', agree: { version: 'v1', company: 'c', text: 't' }, guardian: { version: 'g1', text: 't' } };
   checkMenu(raw);
   assert.throws(() => checkMenu({ ...raw, kidsAlways: undefined }));
-  for (const part of ['age', 'kids', 'kidsPhoto', 'kidsAgain']) assert.throws(() => checkMenu({ ...raw, ask: { ...raw.ask, [part]: '' } }), part);
+  for (const part of ['age', 'kids', 'kidsDressed']) assert.throws(() => checkMenu({ ...raw, ask: { ...raw.ask, [part]: '' } }), part);
   assert.throws(() => checkMenu({ ...raw, looks: [{ ...raw.looks[0], kids: false }] }));
   assert.throws(() => checkMenu({ ...raw, adult: { version: 'Not a slug', text: 't' } }));
 });

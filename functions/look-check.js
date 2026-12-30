@@ -62,7 +62,8 @@ function complete(kind, answers) {
 
 /** `ask(kind, question, {text, pictures})` answers QUESTIONS[kind]; `moderate({text, picture})` lists what it flags.
  *  `young(question, picture)` answers one question, and says true unless the answer is a plain no. With kids in
- *  the photo it is also the second pair of eyes on the photo and on the picture that comes back. */
+ *  the photo it is also asked, of the photo and of the picture that comes back, whether everyone is dressed.
+ *  Only that: about fighting it said no to a boxing match. The first checker answers for the rest. */
 export function createChecks({ ask, moderate, kids, young = null }) {
   /** Photos with kids are open only when the setting, the menu and the second opinion are all there. */
   const kidsOn = (menu) => kids() === 'ready' && !!menu.guardian && !!young;
@@ -87,7 +88,7 @@ export function createChecks({ ask, moderate, kids, young = null }) {
     async before(picture, menu, { own = false, guardian = false } = {}) {
       const open = kidsOn(menu);
       const [flags, said, second] = await Promise.all([moderate({ picture }), ask('before', menu.ask.before, { pictures: [picture] }), open && !guardian ? young(menu.ask.age, picture) : false]);
-      const bare = open && guardian ? await young(menu.ask.kidsPhoto, picture) : false;
+      const bare = open && guardian ? await young(menu.ask.kidsDressed, picture) : false;
       const answers = complete('before', said);
       // Pets alone have no age. Whoever says there is a kid is believed, whatever the models see.
       const kid = guardian || answers.maybeUnder18 || (answers.person && second !== false);
@@ -109,8 +110,8 @@ export function createChecks({ ask, moderate, kids, young = null }) {
     async after(photo, picture, menu, { withKids = false } = {}) {
       const kind = withKids ? 'afterKids' : 'after';
       const question = withKids ? `${menu.ask.after} ${menu.ask.kids}` : menu.ask.after;
-      const [flags, said, again] = await Promise.all([moderate({ picture }), ask(kind, question, { pictures: [photo, picture] }), withKids ? young(menu.ask.kidsAgain, picture) : false]);
-      const no = [...flags, ...bad(complete(kind, said), QUESTIONS[kind]), ...(again !== false ? ['kidsAgain'] : [])];
+      const [flags, said, again] = await Promise.all([moderate({ picture }), ask(kind, question, { pictures: [photo, picture] }), withKids ? young(menu.ask.kidsDressed, picture) : false]);
+      const no = [...flags, ...bad(complete(kind, said), QUESTIONS[kind]), ...(again !== false ? ['kidUndressed'] : [])];
       if (no.length) throw Object.assign(new Refused('made', no.join(',')), { isSlip: no.every((n) => SLIPS.includes(n)) });
     },
   };
