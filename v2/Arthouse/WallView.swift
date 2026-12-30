@@ -157,6 +157,14 @@ final class WallSession: NSObject, ObservableObject {
         }
     }
 
+    /// The room without the pictures in it.
+    func emptyPhoto() async -> UIImage? {
+        group.isEnabled = false
+        defer { group.isEnabled = hung }
+        try? await Task.sleep(for: .seconds(0.1)) // a frame or two without them
+        return await photo()
+    }
+
     fileprivate func looked(_ frame: ARFrame) {
         guard !hung else { return }
         guard let spot = guide.line(frame) else {

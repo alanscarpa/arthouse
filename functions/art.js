@@ -16,7 +16,8 @@ const DAY = 24 * 3600_000;
 const WINDOW = 28; // days of hanging and buying behind the top row
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ART_ID = /^[a-z0-9-]{3,60}$/;
-export const SOURCES = ['words', 'museum', 'ai', 'own'];
+export const SOURCES = ['words', 'drawn', 'museum', 'ai'];
+export const MOODS = ['loud', 'chill', 'moody', 'weird', 'cute'];
 export const SHAPES = { '3x4': 3 / 4, '4x5': 4 / 5, '2x3': 2 / 3 };
 /** 11x14 is cut from 4x5: 1.8% of the width goes. More than this is never cut off a piece. */
 export const ART_SLACK = 0.02;
@@ -40,7 +41,7 @@ export function sizesFor(files, landscape) {
   }).map((s) => s.id);
 }
 
-/** Up to four colors that fill most of a picture, biggest first, so the app can match a room. */
+/** Up to five colors that fill most of a picture and how much of it (0 to 1), biggest first, for matching a room. */
 export async function colorsOf(bytes) {
   const { data } = await sharp(bytes).flatten({ background: '#ffffff' }).resize(48, 48, { fit: 'fill', kernel: 'nearest' }).toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
   const boxes = new Map();
@@ -51,21 +52,28 @@ export async function colorsOf(bytes) {
     box[3] += 1;
     boxes.set(key, box);
   }
-  const all = [...boxes.values()].map(([r, g, b, n]) => ({ rgb: [r / n, g / n, b / n], n })).sort((a, b) => b.n - a.n);
+  const all = [...boxes.values()].map(([r, g, b, n]) => ({ rgb: [r / n, g / n, b / n], n })).sort((x, y) => y.n - x.n);
   const picked = [];
   for (const { rgb, n } of all) {
-    if (n < 40 || picked.length === 4) break; // under 2% of the picture
-    if (picked.every((p) => Math.hypot(...p.map((v, c) => v - rgb[c])) > 60)) picked.push(rgb);
+    // A box close to a color we have is a shade of it.
+    const near = picked.find((p) => Math.hypot(...p.rgb.map((v, c) => v - rgb[c])) <= 60);
+    if (near) near.n += n;
+    else if (picked.length < 5) picked.push({ rgb, n });
   }
-  return (picked.length ? picked : [all[0].rgb]).map((rgb) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`);
+  return picked.map(({ rgb, n }) => ({ hex: `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, share: Math.round((n / (48 * 48)) * 100) / 100 }))
+    .filter((c) => c.share >= 0.02).sort((x, y) => y.share - x.share);
 }
 
 /** What is wrong with a piece before it goes in. Throws a plain line. */
 export function checkPiece(piece) {
   const no = (what) => { throw new Error(`This piece can't go in: ${what}`); };
   if (typeof piece?.title !== 'string' || !piece.title.trim() || piece.title.length > 60) no('title needs 1 to 60 letters');
-  if (!SLUG.test(piece.genre ?? '') || piece.genre.length > 30) no('genre needs to be one word like "abstract" or "line-art"');
-  if (!Array.isArray(piece.tags) || piece.tags.length > 15 || !piece.tags.every((t) => typeof t === 'string' && t.length <= 30 && SLUG.test(t))) no('tags need to be up to 15 words like "kitchen"');
+  const words = (list, least, most) => Array.isArray(list) && list.length >= least && list.length <= most && list.every((t) => typeof t === 'string' && t.length <= 30 && SLUG.test(t));
+  if (piece.id !== undefined && (typeof piece.id !== 'string' || !ART_ID.test(piece.id) || !SLUG.test(piece.id))) no('id needs to be 3 to 60 letters like "no-cat"');
+  if (!words(piece.genres, 1, 3)) no('genres are 1 to 3 words like "abstract", the main one first');
+  if (!MOODS.includes(piece.mood)) no(`mood is one of ${MOODS.join(', ')}`);
+  if (!words(piece.tags, 0, 15)) no('tags are up to 15 words like "cat"');
+  if (!words(piece.rooms ?? [], 0, 8)) no('rooms are up to 8 words like "kitchen"');
   if (!SOURCES.includes(piece.source)) no(`source is one of ${SOURCES.join(', ')}`);
   if (piece.source === 'museum' && !piece.credit) no('museum pieces need a credit');
   if (piece.credit != null && (typeof piece.credit !== 'string' || piece.credit.length > 200)) no('credit is up to 200 letters');
@@ -77,13 +85,23 @@ export function createArt({ db, bucket, limits, points = () => ({}), now = Date.
   const link = (id, file) => `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(`art/${id}/${file}`)}?alt=media`;
   let kept = null; // the list, for five minutes, so a busy hour isn't a thousand database reads
 
-  /** What happened to each piece lately: a score for the last 7 days, and how often it was hung and sold in the last 28. */
+  /**
+   * What happened to each piece lately. `week`: a score for the last 7 days. `hung`: wall previews in
+   * the last 14, and `people`: how many different people a day did that, added up. `sold` in the last
+   * 28, and `fresh`: the same, but a sale a week old counts half, for the order they stand in.
+   */
   async function counted() {
-    const week = new Map(), hung = new Map(), sold = new Map();
+    const week = new Map(), hung = new Map(), sold = new Map(), fresh = new Map();
+    let people = 0;
     const days = await db.getAll(...Array.from({ length: WINDOW }, (_, i) => db.doc(`taste/${day(now() - i * DAY)}`)));
-    const into = (map, counts) => { for (const [id, n] of Object.entries(counts ?? {})) map.set(id, (map.get(id) ?? 0) + n); };
-    days.forEach((d, i) => { if (i < 7) into(week, d.get('scores')); into(hung, d.get('hung')); into(sold, d.get('sold')); });
-    return { week, hung, sold };
+    const into = (map, counts, by = 1) => { for (const [id, n] of Object.entries(counts ?? {})) map.set(id, (map.get(id) ?? 0) + n * by); };
+    days.forEach((d, i) => {
+      if (i < 7) into(week, d.get('scores'));
+      if (i < 14) { into(hung, d.get('hung')); people += d.get('hangers') ?? 0; }
+      into(sold, d.get('sold'));
+      into(fresh, d.get('sold'), 0.5 ** (i / 7));
+    });
+    return { week, hung, sold, fresh, people };
   }
 
   return {
@@ -96,7 +114,7 @@ export function createArt({ db, bucket, limits, points = () => ({}), now = Date.
       const pieces = found.docs.map((d) => {
         const p = d.data();
         return {
-          id: d.id, title: p.title, genre: p.genre, tags: p.tags, colors: p.colors, credit: p.credit ?? null, pick: p.pick === true,
+          id: d.id, title: p.title, genres: p.genres, mood: p.mood, tags: p.tags, rooms: p.rooms, source: p.source, colors: p.colors, credit: p.credit ?? null, pick: p.pick === true,
           landscape: p.landscape, sizes: p.sizes, width: p.view.width, height: p.view.height,
           view: link(d.id, 'view.jpg'), thumb: link(d.id, 'thumb.jpg'),
           addedAt: p.addedAt.toMillis(), week: counts.week.get(d.id) ?? 0,
@@ -146,11 +164,13 @@ export function createArt({ db, bucket, limits, points = () => ({}), now = Date.
       if (Object.keys(add).length === 0) return;
       const mine = db.doc(`usage/${uid}_${day()}`);
       await db.runTransaction(async (t) => {
-        const used = (await t.get(mine)).get('liked') ?? 0;
+        const before = await t.get(mine);
+        const used = before.get('liked') ?? 0;
         if (used >= limits.liked) throw new HttpError(429, 'Enough for today', { reason: 'limit' });
-        t.set(mine, { liked: used + 1, until: new Date(now() + 3 * DAY) }, { merge: true });
+        const first = Object.keys(hung).length > 0 && !before.get('hung'); // their first picture on a wall today
+        t.set(mine, { liked: used + 1, ...(first ? { hung: true } : {}), until: new Date(now() + 3 * DAY) }, { merge: true });
         // merge adds to each piece's score and leaves the others alone
-        t.set(db.doc(`taste/${day()}`), { scores: Object.fromEntries(Object.entries(add).map(([id, n]) => [id, FieldValue.increment(n)])), hung, until: new Date(now() + 40 * DAY) }, { merge: true });
+        t.set(db.doc(`taste/${day()}`), { scores: Object.fromEntries(Object.entries(add).map(([id, n]) => [id, FieldValue.increment(n)])), hung, ...(first ? { hangers: FieldValue.increment(1) } : {}), until: new Date(now() + 40 * DAY) }, { merge: true });
       });
     },
 
@@ -172,7 +192,8 @@ export function createArt({ db, bucket, limits, points = () => ({}), now = Date.
       }
       const sizes = sizesFor(files, landscape);
       if (sizes.length === 0) throw new Error('This piece can\'t go in: too small for every size');
-      const id = `${piece.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'piece'}-${randomBytes(3).toString('hex')}`;
+      const id = piece.id ?? `${piece.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'piece'}-${randomBytes(3).toString('hex')}`;
+      if ((await art.doc(id).get()).exists) throw new Error(`This piece can't go in: there is one with the id "${id}" already`);
       const save = (name, bytes, open) => bucket.file(`art/${id}/${name}`).save(bytes, { resumable: false, contentType: 'image/jpeg', metadata: { cacheControl: open ? 'public, max-age=31536000, immutable' : 'private, no-store' } });
       const small = (side) => sharp(best, { limitInputPixels: MAX_PIXELS * 2 }).autoOrient().resize(side, side, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).toColourspace('srgb').jpeg({ quality: 86 }).toBuffer({ resolveWithObject: true });
       const [view, thumb, colors] = [await small(1800), await small(600), await colorsOf(best)];
@@ -182,7 +203,7 @@ export function createArt({ db, bucket, limits, points = () => ({}), now = Date.
       await save('view.jpg', view.data, true);
       await save('thumb.jpg', thumb.data, true);
       await art.doc(id).create({
-        title: piece.title.trim(), genre: piece.genre, tags: [...new Set(piece.tags)], source: piece.source, credit: piece.credit ?? null,
+        title: piece.title.trim(), genres: piece.genres, mood: piece.mood, tags: [...new Set(piece.tags)], rooms: piece.rooms ?? [], source: piece.source, credit: piece.credit ?? null,
         colors, landscape, sizes, files, view: { width: view.info.width, height: view.info.height }, status: 'waiting', addedAt: new Date(now()),
       });
       return id;
@@ -208,7 +229,7 @@ export function createArt({ db, bucket, limits, points = () => ({}), now = Date.
 
     async all(status) {
       const found = await art.where('status', '==', status).limit(LIST_MOST).get();
-      return found.docs.map((d) => ({ id: d.id, title: d.get('title'), genre: d.get('genre'), sizes: d.get('sizes') }));
+      return found.docs.map((d) => ({ id: d.id, title: d.get('title'), genres: d.get('genres').join(' '), sizes: d.get('sizes') }));
     },
   };
 }

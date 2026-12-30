@@ -41,7 +41,7 @@ const REQUIRE_APP_CHECK = defineString('REQUIRE_APP_CHECK', { default: 'true' })
 const ORDERS_PER_PERSON = defineInt('ORDERS_PER_PERSON', { default: 10 }); // a day, paid or not
 const ORDERS_PER_DAY = defineInt('ORDERS_PER_DAY', { default: 200 }); // everyone together
 const LIKED_PER_PERSON = defineInt('LIKED_PER_PERSON', { default: 40 }); // a day, each up to 300 pieces
-const TOP_ROW = defineString('TOP_ROW', { default: 'hung=200/8,sold=40/8' }); // when the top row turns into "Most hung" and "Top sellers" (rows.js)
+const TOP_ROW = defineString('TOP_ROW', { default: 'hung=500/10/20/100,sold=50/10/3' }); // when the top row turns into "Most hung" and "Top sellers" (rows.js)
 const PHONE_LOGS_PER_DAY = defineInt('PHONE_LOGS_PER_DAY', { default: 300 }); // debug builds only
 
 const base = () => `https://${REGION}-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/api`;

@@ -21,16 +21,23 @@ xcodegen
 open Arthouse.xcodeproj
 ```
 
-It needs a real iPhone for the wall. In the simulator the pictures hang on a drawn wall. The app works without the server: browsing art and buying stay hidden, hanging your own photo doesn't need them.
+Build it for an iPhone, not the simulator: the wall needs a real camera, and the simulator lacks parts of RealityKit it uses. Signing is automatic, team `98E8SVTQ29`.
 
-**Not compiled yet.** It was written without a Mac; the first build will show what needs fixing.
+**Debug builds can't charge or print anything.** Until the server sells in test mode they show made-up prices, and paying is a sheet that says "Practice run". They never use a shop that takes real money. The version number stands at the top of the screen.
+
+**Version numbers.** `CFBundleShortVersionString` in `v2/project.yml` goes up only for a build worth putting on a phone. `master` should build at every commit.
+
+**Not compiled yet.** It was written without a Mac; the first build will show what needs fixing. Log what you fix in the commit.
 
 ### Where things are
 
 - `WallGuide.swift` finds the wall, and only that file decides how. The math is in `WallMath.swift`, from the `blank-wall-test` branch. Laser on Pro iPhones, else a line along the floor, else the phone's edge, else three feet.
-- `Taste.swift` learns what someone likes and does search, "For you", "Because …" and "Match my room". It runs on the phone, and what it learns stays there.
-- `Theme.swift` holds every color, font and button style. The screens are plain on purpose until the design is picked.
-- `Shop.swift` has prices, the basket and orders. Prices only ever come from the server.
+- `RootView.swift` is the first open ("Tap 3 you'd actually hang") and the four tabs. `ShopView` is home, `WallScreen` one piece on a wall to swipe on from, `DeckView` the daily "Yep or nope", `BuyView` size and pay, `HangView` the camera, `SavedView` saved art and someone's own photo.
+- `Hanging.swift` is what hangs right now: art, a set or a photo. The wall, the sizes and the order all work on that, so a restyled photo goes in with `Hanging.swap` and nothing after it changes.
+- `Taste.swift` learns what someone likes and picks "For you", the deck, the wall's next piece and the rows for a room. `ArtSearch.swift` is search. Both run on the phone, and what they learn stays there.
+- `Theme.swift` holds every color, font and button style. `Stage.swift` draws a wall to scale without the camera.
+- `Gallery.swift` holds the art, saved pieces and rows. `Starter/` is art that comes with the app, for the first open and for no connection. `functions/tools/starter.js` makes it from the same folders the server's art comes from.
+- `Shop.swift` has prices and orders. Prices only ever come from the server.
 
 ## The server
 
@@ -54,7 +61,7 @@ Deploying the rules closes the database version 1 read from. Its data stays.
 | `PRINT_CODES` | | The printer's product numbers. `tools/print-codes.js` lists them |
 | `LUMAPRINTS_STORE` | `0` | The store's number at the printer |
 | `PRICES` | | Cents, shipping included, and the lower price for further prints in one order. How to write it: `pricesFrom` in `catalog.js` |
-| `TOP_ROW` | `hung=200/8,sold=40/8` | When the top row turns from "Our picks" into "Most hung" and "Top sellers": so many in 28 days, over at least so many pieces |
+| `TOP_ROW` | see `index.js` | When the top row turns from "Our picks" into "Most hung" (14 days) and "Top sellers" (28 days). `hung=500/10/20/100` is at least 500 in all, over 10 pieces, 20 each, from 100 people |
 | `SALES_TAX` | `off` | `on` lets Stripe work out sales tax |
 | `REQUIRE_APP_CHECK` | `true` | Only the real app gets in |
 | `ORDERS_PER_PERSON`, `ORDERS_PER_DAY`, `LIKED_PER_PERSON`, `PHONE_LOGS_PER_DAY` | 10, 200, 40, 300 | Daily limits |
@@ -74,7 +81,7 @@ cd functions && npm ci && cd ../rules-test && npm ci && cd ..
 firebase emulators:exec --project demo-arthouse --only firestore,storage "npm --prefix functions test && node --test rules-test/rules.test.js"
 ```
 
-Stripe, the printer and the file store are stand-ins; the database is the real emulator. 53 server tests and 8 rules tests pass (2026-12-30).
+Stripe, the printer and the file store are stand-ins; the database is the real emulator. 54 server tests and 8 rules tests pass (2026-12-30).
 
 ## Logs
 

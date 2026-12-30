@@ -1,0 +1,1037 @@
+{
+ "art": [
+  {
+   "id": "5-mins-away",
+   "title": "5 mins away",
+   "genres": [
+    "funny",
+    "animals",
+    "words"
+   ],
+   "mood": "cute",
+   "tags": [
+    "snail",
+    "late",
+    "slow",
+    "pink"
+   ],
+   "rooms": [
+    "hallway",
+    "living",
+    "dorm"
+   ],
+   "source": "drawn",
+   "colors": [
+    {
+     "hex": "#cfe4f7",
+     "share": 0.57
+    },
+    {
+     "hex": "#7c142a",
+     "share": 0.25
+    },
+    {
+     "hex": "#fa6fa5",
+     "share": 0.09
+    },
+    {
+     "hex": "#cc4a74",
+     "share": 0.07
+    }
+   ],
+   "credit": null,
+   "pick": false,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "5-mins-away.jpg",
+   "thumb": "5-mins-away.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "bruh",
+   "title": "Bruh",
+   "genres": [
+    "funny",
+    "words"
+   ],
+   "mood": "loud",
+   "tags": [
+    "text",
+    "word"
+   ],
+   "rooms": [
+    "dorm",
+    "living"
+   ],
+   "source": "words",
+   "colors": [
+    {
+     "hex": "#2340d9",
+     "share": 0.51
+    },
+    {
+     "hex": "#f4ebdc",
+     "share": 0.43
+    },
+    {
+     "hex": "#adb1db",
+     "share": 0.05
+    }
+   ],
+   "credit": null,
+   "pick": true,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "bruh.jpg",
+   "thumb": "bruh.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "checkered-ball",
+   "title": "Checkered",
+   "genres": [
+    "abstract",
+    "retro"
+   ],
+   "mood": "loud",
+   "tags": [
+    "checker",
+    "circle",
+    "shapes"
+   ],
+   "rooms": [
+    "dorm",
+    "living"
+   ],
+   "source": "drawn",
+   "colors": [
+    {
+     "hex": "#273ade",
+     "share": 0.44
+    },
+    {
+     "hex": "#f6efdf",
+     "share": 0.26
+    },
+    {
+     "hex": "#fb62a4",
+     "share": 0.14
+    },
+    {
+     "hex": "#636ee0",
+     "share": 0.06
+    },
+    {
+     "hex": "#babade",
+     "share": 0.05
+    }
+   ],
+   "credit": null,
+   "pick": true,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "checkered-ball.jpg",
+   "thumb": "checkered-ball.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "detour",
+   "title": "Detour",
+   "genres": [
+    "abstract",
+    "retro",
+    "minimal"
+   ],
+   "mood": "chill",
+   "tags": [
+    "stripes",
+    "rainbow",
+    "lines",
+    "seventies"
+   ],
+   "rooms": [
+    "bedroom",
+    "living",
+    "hallway"
+   ],
+   "source": "drawn",
+   "colors": [
+    {
+     "hex": "#f5e9d3",
+     "share": 0.57
+    },
+    {
+     "hex": "#f59d23",
+     "share": 0.11
+    },
+    {
+     "hex": "#253591",
+     "share": 0.1
+    },
+    {
+     "hex": "#22503e",
+     "share": 0.1
+    },
+    {
+     "hex": "#e54524",
+     "share": 0.08
+    }
+   ],
+   "credit": null,
+   "pick": false,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "detour.jpg",
+   "thumb": "detour.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "horse-2-of-2",
+   "title": "Horse (2 of 2)",
+   "genres": [
+    "funny",
+    "animals",
+    "words"
+   ],
+   "mood": "weird",
+   "tags": [
+    "horse",
+    "brown",
+    "pink"
+   ],
+   "rooms": [
+    "bathroom",
+    "hallway",
+    "living"
+   ],
+   "source": "drawn",
+   "colors": [
+    {
+     "hex": "#f3c9d5",
+     "share": 0.51
+    },
+    {
+     "hex": "#b03922",
+     "share": 0.26
+    },
+    {
+     "hex": "#310f11",
+     "share": 0.2
+    },
+    {
+     "hex": "#782215",
+     "share": 0.02
+    },
+    {
+     "hex": "#b18a93",
+     "share": 0.02
+    }
+   ],
+   "credit": null,
+   "pick": false,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "horse-2-of-2.jpg",
+   "thumb": "horse-2-of-2.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "just-friends",
+   "title": "We're just friends",
+   "genres": [
+    "funny",
+    "animals"
+   ],
+   "mood": "moody",
+   "tags": [
+    "moth",
+    "lamp",
+    "light",
+    "night",
+    "dark"
+   ],
+   "rooms": [
+    "bedroom",
+    "living"
+   ],
+   "source": "drawn",
+   "colors": [
+    {
+     "hex": "#15183b",
+     "share": 0.47
+    },
+    {
+     "hex": "#fef2c1",
+     "share": 0.19
+    },
+    {
+     "hex": "#544738",
+     "share": 0.13
+    },
+    {
+     "hex": "#907334",
+     "share": 0.11
+    },
+    {
+     "hex": "#d5a630",
+     "share": 0.08
+    }
+   ],
+   "credit": null,
+   "pick": false,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "just-friends.jpg",
+   "thumb": "just-friends.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "long-day",
+   "title": "Long day",
+   "genres": [
+    "funny",
+    "animals",
+    "words"
+   ],
+   "mood": "cute",
+   "tags": [
+    "dog",
+    "dachshund",
+    "sausage",
+    "tired",
+    "green"
+   ],
+   "rooms": [
+    "bedroom",
+    "living",
+    "hallway"
+   ],
+   "source": "drawn",
+   "colors": [
+    {
+     "hex": "#c0e2d1",
+     "share": 0.63
+    },
+    {
+     "hex": "#e35a32",
+     "share": 0.29
+    },
+    {
+     "hex": "#7c231d",
+     "share": 0.07
+    }
+   ],
+   "credit": null,
+   "pick": true,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "long-day.jpg",
+   "thumb": "long-day.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "no-cat",
+   "title": "No",
+   "genres": [
+    "funny",
+    "animals",
+    "words"
+   ],
+   "mood": "weird",
+   "tags": [
+    "cat",
+    "black",
+    "pink",
+    "shelf"
+   ],
+   "rooms": [
+    "dorm",
+    "living",
+    "kitchen"
+   ],
+   "source": "drawn",
+   "colors": [
+    {
+     "hex": "#ffb8da",
+     "share": 0.72
+    },
+    {
+     "hex": "#1c1513",
+     "share": 0.15
+    },
+    {
+     "hex": "#e42a32",
+     "share": 0.11
+    }
+   ],
+   "credit": null,
+   "pick": true,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "no-cat.jpg",
+   "thumb": "no-cat.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "nope",
+   "title": "Nope",
+   "genres": [
+    "funny",
+    "words",
+    "retro"
+   ],
+   "mood": "loud",
+   "tags": [
+    "text",
+    "word",
+    "checker"
+   ],
+   "rooms": [
+    "dorm",
+    "hallway",
+    "bedroom"
+   ],
+   "source": "words",
+   "colors": [
+    {
+     "hex": "#e24830",
+     "share": 0.47
+    },
+    {
+     "hex": "#f2e9da",
+     "share": 0.47
+    },
+    {
+     "hex": "#eb9985",
+     "share": 0.05
+    }
+   ],
+   "credit": null,
+   "pick": true,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "nope.jpg",
+   "thumb": "nope.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "quarter-turns",
+   "title": "Quarter turns",
+   "genres": [
+    "abstract",
+    "retro"
+   ],
+   "mood": "loud",
+   "tags": [
+    "shapes",
+    "circle",
+    "geometric"
+   ],
+   "rooms": [
+    "living",
+    "dorm",
+    "office"
+   ],
+   "source": "drawn",
+   "colors": [
+    {
+     "hex": "#fe5c38",
+     "share": 0.29
+    },
+    {
+     "hex": "#ff91c2",
+     "share": 0.22
+    },
+    {
+     "hex": "#ffc942",
+     "share": 0.17
+    },
+    {
+     "hex": "#f5ede0",
+     "share": 0.16
+    },
+    {
+     "hex": "#272334",
+     "share": 0.14
+    }
+   ],
+   "credit": null,
+   "pick": false,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "quarter-turns.jpg",
+   "thumb": "quarter-turns.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "scream-ink",
+   "title": "Scream, quiet",
+   "genres": [
+    "famous",
+    "minimal"
+   ],
+   "mood": "moody",
+   "tags": [
+    "stress",
+    "exam",
+    "ink"
+   ],
+   "rooms": [
+    "dorm",
+    "office",
+    "living"
+   ],
+   "source": "museum",
+   "colors": [
+    {
+     "hex": "#f3f0e9",
+     "share": 0.48
+    },
+    {
+     "hex": "#121212",
+     "share": 0.43
+    },
+    {
+     "hex": "#72716e",
+     "share": 0.05
+    },
+    {
+     "hex": "#b4b2ad",
+     "share": 0.03
+    }
+   ],
+   "credit": "After Edvard Munch, 1893",
+   "pick": false,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "scream-ink.jpg",
+   "thumb": "scream-ink.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "scream-loud",
+   "title": "Scream, loud",
+   "genres": [
+    "famous",
+    "abstract"
+   ],
+   "mood": "loud",
+   "tags": [
+    "stress",
+    "exam",
+    "sunset",
+    "colorful"
+   ],
+   "rooms": [
+    "dorm",
+    "office",
+    "living"
+   ],
+   "source": "museum",
+   "colors": [
+    {
+     "hex": "#ff791d",
+     "share": 0.21
+    },
+    {
+     "hex": "#1b0a2d",
+     "share": 0.16
+    },
+    {
+     "hex": "#ffce22",
+     "share": 0.13
+    },
+    {
+     "hex": "#fcecc6",
+     "share": 0.11
+    },
+    {
+     "hex": "#ff3d7f",
+     "share": 0.1
+    }
+   ],
+   "credit": "After Edvard Munch, 1893",
+   "pick": true,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "scream-loud.jpg",
+   "thumb": "scream-loud.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "spacious",
+   "title": "Spacious",
+   "genres": [
+    "funny",
+    "words"
+   ],
+   "mood": "loud",
+   "tags": [
+    "floor-plan",
+    "studio",
+    "rent",
+    "tiny",
+    "blueprint"
+   ],
+   "rooms": [
+    "dorm",
+    "living",
+    "office"
+   ],
+   "source": "drawn",
+   "colors": [
+    {
+     "hex": "#2340d9",
+     "share": 0.84
+    },
+    {
+     "hex": "#ede9e4",
+     "share": 0.09
+    },
+    {
+     "hex": "#8693de",
+     "share": 0.07
+    }
+   ],
+   "credit": null,
+   "pick": false,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "spacious.jpg",
+   "thumb": "spacious.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "the-big-light",
+   "title": "The big light",
+   "genres": [
+    "funny",
+    "words",
+    "retro"
+   ],
+   "mood": "loud",
+   "tags": [
+    "sign",
+    "lamp",
+    "warning",
+    "roommate"
+   ],
+   "rooms": [
+    "living",
+    "dorm",
+    "kitchen"
+   ],
+   "source": "drawn",
+   "colors": [
+    {
+     "hex": "#ffd21f",
+     "share": 0.68
+    },
+    {
+     "hex": "#1a170e",
+     "share": 0.24
+    },
+    {
+     "hex": "#ceaa1b",
+     "share": 0.05
+    },
+    {
+     "hex": "#9c8218",
+     "share": 0.02
+    }
+   ],
+   "credit": null,
+   "pick": true,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "the-big-light.jpg",
+   "thumb": "the-big-light.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "the-chair",
+   "title": "The chair",
+   "genres": [
+    "funny",
+    "words"
+   ],
+   "mood": "cute",
+   "tags": [
+    "laundry",
+    "clothes",
+    "mess",
+    "relatable"
+   ],
+   "rooms": [
+    "bedroom",
+    "dorm"
+   ],
+   "source": "drawn",
+   "colors": [
+    {
+     "hex": "#f3ebde",
+     "share": 0.73
+    },
+    {
+     "hex": "#2435aa",
+     "share": 0.14
+    },
+    {
+     "hex": "#8c91c5",
+     "share": 0.06
+    },
+    {
+     "hex": "#f7b9a5",
+     "share": 0.03
+    },
+    {
+     "hex": "#fb886d",
+     "share": 0.03
+    }
+   ],
+   "credit": null,
+   "pick": true,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "the-chair.jpg",
+   "thumb": "the-chair.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "wave-ink",
+   "title": "Big wave, quiet",
+   "genres": [
+    "famous",
+    "japan",
+    "minimal"
+   ],
+   "mood": "moody",
+   "tags": [
+    "ocean",
+    "sea",
+    "wave",
+    "water",
+    "boat",
+    "mountain",
+    "ink"
+   ],
+   "rooms": [
+    "living",
+    "bedroom",
+    "bathroom"
+   ],
+   "source": "museum",
+   "colors": [
+    {
+     "hex": "#f3f0e9",
+     "share": 0.47
+    },
+    {
+     "hex": "#121212",
+     "share": 0.35
+    },
+    {
+     "hex": "#999893",
+     "share": 0.08
+    },
+    {
+     "hex": "#72716d",
+     "share": 0.06
+    },
+    {
+     "hex": "#4e4e4c",
+     "share": 0.03
+    }
+   ],
+   "credit": "After Hokusai, 1831",
+   "pick": false,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "wave-ink.jpg",
+   "thumb": "wave-ink.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  },
+  {
+   "id": "wave-loud",
+   "title": "Big wave, loud",
+   "genres": [
+    "famous",
+    "japan",
+    "nature"
+   ],
+   "mood": "loud",
+   "tags": [
+    "ocean",
+    "sea",
+    "wave",
+    "water",
+    "boat",
+    "mountain",
+    "banana"
+   ],
+   "rooms": [
+    "living",
+    "dorm",
+    "bathroom"
+   ],
+   "source": "museum",
+   "colors": [
+    {
+     "hex": "#e9242d",
+     "share": 0.3
+    },
+    {
+     "hex": "#ffafcf",
+     "share": 0.19
+    },
+    {
+     "hex": "#ff8a23",
+     "share": 0.17
+    },
+    {
+     "hex": "#fff5e3",
+     "share": 0.1
+    },
+    {
+     "hex": "#ffe131",
+     "share": 0.1
+    }
+   ],
+   "credit": "After Hokusai, 1831",
+   "pick": true,
+   "landscape": false,
+   "sizes": [
+    "12x18",
+    "16x24",
+    "24x36"
+   ],
+   "width": 1000,
+   "height": 1500,
+   "view": "wave-loud.jpg",
+   "thumb": "wave-loud.jpg",
+   "addedAt": 1798588800000,
+   "week": 0
+  }
+ ],
+ "rows": [
+  {
+   "id": "our-picks",
+   "title": "Our picks",
+   "why": null,
+   "pieces": [
+    "bruh",
+    "checkered-ball",
+    "long-day",
+    "no-cat",
+    "nope",
+    "scream-loud",
+    "the-big-light",
+    "the-chair",
+    "wave-loud"
+   ]
+  },
+  {
+   "id": "sets",
+   "title": "Sets of three",
+   "why": "Hang them side by side",
+   "pieces": [],
+   "sets": [
+    [
+     "no-cat",
+     "long-day",
+     "5-mins-away"
+    ],
+    [
+     "quarter-turns",
+     "checkered-ball",
+     "detour"
+    ],
+    [
+     "bruh",
+     "nope",
+     "the-big-light"
+    ],
+    [
+     "spacious",
+     "the-chair",
+     "just-friends"
+    ]
+   ]
+  },
+  {
+   "id": "group-chat",
+   "title": "For the group chat",
+   "why": null,
+   "pieces": [
+    "5-mins-away",
+    "bruh",
+    "horse-2-of-2",
+    "just-friends",
+    "long-day",
+    "no-cat",
+    "nope",
+    "spacious",
+    "the-big-light",
+    "the-chair"
+   ]
+  },
+  {
+   "id": "old-bangers",
+   "title": "Old bangers",
+   "why": "Famous paintings, remixed",
+   "pieces": [
+    "scream-ink",
+    "scream-loud",
+    "wave-ink",
+    "wave-loud"
+   ]
+  },
+  {
+   "id": "no-words",
+   "title": "No words needed",
+   "why": null,
+   "pieces": [
+    "checkered-ball",
+    "detour",
+    "quarter-turns",
+    "scream-loud"
+   ]
+  },
+  {
+   "id": "just-in",
+   "title": "Just in",
+   "why": null,
+   "pieces": [
+    "5-mins-away",
+    "bruh",
+    "checkered-ball",
+    "detour",
+    "horse-2-of-2",
+    "just-friends",
+    "long-day",
+    "no-cat",
+    "nope",
+    "quarter-turns",
+    "scream-ink",
+    "scream-loud",
+    "spacious",
+    "the-big-light",
+    "the-chair",
+    "wave-ink",
+    "wave-loud"
+   ]
+  }
+ ]
+}

@@ -10,7 +10,9 @@ export const SIZES = [
   { id: '8x10', width: 8, height: 10 },
   { id: '11x14', width: 11, height: 14 },
   { id: '12x16', width: 12, height: 16 },
+  { id: '12x18', width: 12, height: 18 },
   { id: '16x20', width: 16, height: 20 },
+  { id: '16x24', width: 16, height: 24 },
   { id: '18x24', width: 18, height: 24 },
   { id: '24x36', width: 24, height: 36 },
 ];

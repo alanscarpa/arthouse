@@ -69,10 +69,21 @@ final class Hanging: ObservableObject {
     @Published private(set) var subjects: [Subject]
     @Published var product: Product
 
-    init(_ subject: Subject, product: Product = Product()) {
-        subjects = [subject]
+    init(_ subjects: [Subject], product: Product = Product()) {
+        self.subjects = subjects
         self.product = product
         if !sizes.contains(product.size), let best = sizes.last(where: { $0.width <= product.size.width }) ?? sizes.first { self.product.size = best }
+    }
+
+    var isSet: Bool { subjects.count > 1 }
+    var name: String { isSet ? "Set of \(["zero", "one", "two", "three", "four", "five", "six"][min(subjects.count, 6)])" : subjects.first?.name ?? "" }
+
+    /// Puts another version of the same photo in its place, like a restyled one, before the wall and
+    /// the order. Everything after this works on whatever hangs here.
+    func swap(_ id: Subject.ID, for picture: Picture) {
+        guard let at = subjects.firstIndex(where: { $0.id == id }) else { return }
+        subjects[at] = Subject(source: .photo(picture))
+        if !sizes.contains(product.size), let best = sizes.last(where: { $0.width <= product.size.width }) ?? sizes.first { product.size = best }
     }
 
     func add(_ subject: Subject) {

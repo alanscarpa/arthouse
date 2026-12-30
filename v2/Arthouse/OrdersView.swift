@@ -29,6 +29,7 @@ struct OrdersView: View {
                     ContentUnavailableView("No orders yet", systemImage: "shippingbox")
                 }
             }
+            .font(.gabarito(17))
             .navigationTitle("Orders")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await load() }
@@ -68,6 +69,7 @@ struct SettingsView: View {
                     LabeledContent("Version", value: Backend.appVersion)
                 }
             }
+            .font(.gabarito(17))
             .navigationTitle("Settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .confirmationDialog("Forget what I like?", isPresented: $asking, titleVisibility: .visible) {

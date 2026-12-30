@@ -1,250 +1,323 @@
 import Foundation
 
-/// A piece of our own art, as the server lists it (functions/art.js).
-struct ArtPiece: Codable, Identifiable, Hashable {
-    let id: String
-    let title: String
-    let genre: String
-    let tags: [String]
-    /// The colors that fill most of it, biggest first, like "#e01020".
-    let colors: [String]
-    let credit: String?
-    let landscape: Bool
-    let sizes: [String]
-    /// Pixels of `view`.
-    let width: Int
-    let height: Int
-    let view: URL
-    let thumb: URL
-    /// Milliseconds since 1970.
-    let addedAt: Double
-    /// How much people liked it in the last seven days.
-    let week: Int
-}
-
-/// A named row to browse, with the reason it is there. From the server (functions/rows.js), or made here.
-struct ArtRow: Codable, Identifiable, Hashable {
-    let id: String
-    let title: String
-    let why: String?
-    /// IDs, best first.
-    let pieces: [String]
-
-    /// Fewer than this looks broken.
-    static let least = 3
-}
-
-/// Learns what someone likes from what they do, and sorts the art by it. Stays on this phone.
-/// Foundation only, so `v2/tests/run.sh` can check it. Screens only ask: they never do sums.
+/// What this phone has learned about its owner. Never leaves it.
 struct Taste: Codable, Equatable {
-    enum Act: String, Codable, CaseIterable {
-        case opened, skipped, hung, saved, ordered, notForMe
+    /// What they do, and how much it says. The design file in the brain has the reasons for the numbers.
+    enum Act: String, CaseIterable {
+        case untapped, passed, skipped, nah, notMyStyle, looked, opened, sized, saved, hung, ordered
 
-        /// A quick look says a little, hanging it on the wall says a lot.
-        var weight: Double {
+        var worth: Double {
             switch self {
+            case .untapped: return -0.2 // in "Tap 3 you'd actually hang"
+            case .passed: return -0.35
+            case .skipped: return -1
+            case .nah: return -1.5 // a nope in the deck
+            case .notMyStyle: return -4
+            case .looked: return 0.6
             case .opened: return 1
-            case .skipped: return -0.5
-            case .hung: return 3
-            case .saved: return 4
-            case .ordered: return 6
-            case .notForMe: return -4
+            case .sized: return 1.5
+            case .saved, .hung: return 3
+            case .ordered: return 5
             }
         }
     }
 
-    private(set) var words: [String: Double] = [:]
-    private(set) var seen: [String: Double] = [:]
-    private(set) var hidden: Set<String> = []
-    private(set) var acts = 0
-    /// What they last hung, saved or ordered, newest first.
-    private(set) var loved: [String] = []
+    /// How much they like each thing a piece is made of, like "g:funny" or "c:blue".
+    var weights: [String: Double] = [:]
+    var taps = 0
+    /// Pieces they said yep or nope to in the deck, and when, counted up.
+    var judged: [String: Int] = [:]
+    /// Newest first.
+    var likes: [String] = []
+    /// "Not my style": never again, and nothing close to it for a while.
+    var nopes: [String] = []
+    /// A nope in the deck is softer: only this piece leaves "For you".
+    var left: [String] = []
 
-    /// Enough to go by: about three looks, or one picture on the wall.
-    var knowsEnough: Bool { words.values.contains { $0 >= 3 } }
+    /// Enough to fill a "For you" with.
+    var knowsEnough: Bool { taps > 2 && !likes.isEmpty }
+}
 
-    mutating func learn(_ act: Act, _ piece: ArtPiece) {
-        acts += 1
-        for word in Taste.words(of: piece) { words[word] = min(max(words[word, default: 0] * 0.98 + act.weight * Taste.part(word), -20), 20) }
-        seen[piece.id, default: 0] += 1
-        if act == .notForMe {
-            hidden.insert(piece.id)
-            loved.removeAll { $0 == piece.id }
+/// Sorts the art for one person. All of it runs on the phone, and none of it needs other users.
+/// Foundation only, so `v2/tests/run.sh` can check it. Worked out in the tappable version first; the
+/// numbers in the tests come from there.
+struct ArtEngine {
+    let art: [ArtPiece]
+    let by: [String: ArtPiece]
+    private let facts: [String: Facts]
+    private let rarity: [String: Double]
+
+    private struct Facts {
+        let keys: [String]
+        let set: Set<String>
+        let shades: [(lab: Lab, share: Double)]
+        let colors: [String]
+    }
+
+    init(_ art: [ArtPiece]) {
+        self.art = art
+        by = Dictionary(art.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var facts: [String: Facts] = [:]
+        var often: [String: Int] = [:]
+        for piece in art {
+            let shades = piece.colors.compactMap { shade in Lab(hex: shade.hex).map { (lab: $0, share: shade.share) } }
+            var colors: [String] = []
+            for shade in shades where shade.share > 0.045 {
+                let name = shade.lab.name
+                if !colors.contains(name) { colors.append(name) }
+            }
+            var keys = piece.genres.map { "g:\($0)" }
+            keys.append("v:\(piece.mood)")
+            keys += piece.tags.map { "t:\($0)" }
+            keys.append("s:\(piece.source)")
+            keys += colors.prefix(3).map { "c:\($0)" }
+            for key in keys { often[key, default: 0] += 1 }
+            facts[piece.id] = Facts(keys: keys, set: Set(keys), shades: shades, colors: colors)
         }
-        if act == .saved || act == .hung || act == .ordered {
-            hidden.remove(piece.id)
-            loved.removeAll { $0 == piece.id }
-            loved = Array(([piece.id] + loved).prefix(10))
+        self.facts = facts
+        let kinds: [Character: Double] = ["g": 1.6, "v": 1.2, "t": 0.5, "s": 0.7, "c": 0.8]
+        let count = Double(art.count)
+        rarity = Dictionary(uniqueKeysWithValues: often.map { key, n in (key, log(1 + count / Double(n)) * (kinds[key.first ?? "t"] ?? 0.5)) })
+    }
+
+    private func rare(_ key: String) -> Double { rarity[key] ?? 0 }
+    func colors(_ piece: ArtPiece) -> [String] { facts[piece.id]?.colors ?? [] }
+
+    // MARK: Comparing
+
+    /// 0 to 1: how much two pieces have in common. Sharing something rare counts more.
+    func alike(_ one: ArtPiece, _ two: ArtPiece) -> Double {
+        guard let a = facts[one.id], let b = facts[two.id] else { return 0 }
+        var both = 0.0, first = 0.0, second = 0.0
+        for key in a.keys {
+            let weight = rare(key) * rare(key)
+            first += weight
+            if b.set.contains(key) { both += weight }
+        }
+        for key in b.keys { second += rare(key) * rare(key) }
+        return first * second > 0 ? both / (first * second).squareRoot() : 0
+    }
+
+    func learn(_ taste: inout Taste, _ act: Taste.Act, _ id: String) {
+        guard let own = facts[id] else { return }
+        for key in taste.weights.keys { taste.weights[key]? *= 0.985 } // older taps fade
+        let root = Double(own.keys.count).squareRoot()
+        for key in own.keys { taste.weights[key, default: 0] += act.worth * rare(key) / root }
+        taste.taps += 1
+        if act.worth >= 1, !taste.likes.contains(id) { taste.likes = Array(([id] + taste.likes).prefix(60)) }
+        if act == .nah, !taste.left.contains(id) { taste.left.insert(id, at: 0) }
+        if act.worth >= 3 {
+            taste.nopes.removeAll { $0 == id }
+            taste.left.removeAll { $0 == id }
+        }
+        if act == .notMyStyle {
+            taste.nopes = Array(([id] + taste.nopes.filter { $0 != id }).prefix(200))
+            taste.likes.removeAll { $0 == id }
         }
     }
 
-    /// What a piece is made of, for comparing: its genre, its tags and its main colors by name.
-    static func words(of piece: ArtPiece) -> [String] {
-        var all = ["genre:\(piece.genre)"] + piece.tags.map { "tag:\($0)" }
-        for color in piece.colors.prefix(2) { if let name = Tone(hex: color)?.name { all.append("color:\(name)") } }
-        var once = Set<String>()
-        return all.filter { once.insert($0).inserted }
+    func score(_ taste: Taste, _ piece: ArtPiece) -> Double {
+        guard let own = facts[piece.id], !own.keys.isEmpty else { return 0 }
+        let sum = own.keys.reduce(0) { $0 + (taste.weights[$1] ?? 0) * rare($1) }
+        return sum / Double(own.keys.count).squareRoot()
     }
 
-    private static func part(_ word: String) -> Double {
-        word.hasPrefix("genre:") ? 1 : word.hasPrefix("tag:") ? 0.6 : 0.3
+    /// Turned down, or very close to one of the last eight that were.
+    func blocked(_ taste: Taste, _ piece: ArtPiece) -> Bool {
+        if taste.nopes.contains(piece.id) { return true }
+        return taste.nopes.prefix(8).contains { id in by[id].map { alike($0, piece) > 0.62 } ?? false }
     }
 
-    func score(_ piece: ArtPiece) -> Double {
-        let own = Taste.words(of: piece)
-        guard !own.isEmpty else { return 0 }
-        let liked = own.reduce(0) { $0 + words[$1, default: 0] * Taste.part($1) }
-        // Seen again and again without being saved: let something else have the spot.
-        return liked / Double(own.count).squareRoot() - 0.4 * seen[piece.id, default: 0]
+    // MARK: Rooms
+
+    /// Shares a color with the room and stands out from the wall.
+    func fit(_ room: RoomPalette, _ piece: ArtPiece) -> Double {
+        guard let wall = Lab(hex: room.wall), let shades = facts[piece.id]?.shades else { return 0 }
+        let accents = room.accents.compactMap(Lab.init(hex:))
+        var best = 0.0
+        var out = 0.0
+        for shade in shades {
+            for accent in accents {
+                let near = max(0, 1 - shade.lab.far(accent) / 38)
+                let loud = min(1, 0.45 + accent.strength / 60)
+                let big = min(1, 0.55 + shade.share * 1.6)
+                best = max(best, near * loud * big)
+            }
+            out += shade.share * min(1, shade.lab.far(wall) / 45)
+        }
+        return 0.72 * best + 0.28 * out
     }
 
-    // MARK: Lists for the screens
+    func match(_ room: RoomPalette) -> [ArtPiece] { ArtEngine.sorted(art) { fit(room, $0) } }
 
-    /// "For you". Every fifth place goes to something from outside their style, so it can't get stuck.
-    /// `day` picks the wild cards, so the list stays the same while someone scrolls.
-    func forYou(_ art: [ArtPiece], day: Int) -> [ArtPiece] {
-        let open = art.filter { !hidden.contains($0.id) }
-        guard knowsEnough else { return Taste.topThisWeek(open) }
-        let ranked = Taste.sorted(open) { score($0) }
-        let liked = Set(words.filter { $0.key.hasPrefix("genre:") && $0.value > 0 }.map { String($0.key.dropFirst(6)) })
-        var wild = Taste.sorted(ranked.filter { !liked.contains($0.genre) && seen[$0.id] == nil }) { Double(Taste.mix($0.id, day)) }
+    // MARK: Lists
+
+    func moreLike(_ piece: ArtPiece) -> [ArtPiece] { ArtEngine.sorted(art.filter { $0.id != piece.id }) { alike(piece, $0) } }
+
+    /// Their taste, never three alike in a row, every fifth a wild card.
+    func forYou(_ taste: Taste, most: Int = 8) -> [ArtPiece] {
+        var pool = art.filter { !blocked(taste, $0) && !taste.left.contains($0.id) && $0.id != taste.likes.first }
+        let liked = taste.likes.prefix(5).compactMap { by[$0] }
         var out: [ArtPiece] = []
-        var used = Set<String>()
-        var next = ranked.makeIterator()
-        while out.count < ranked.count {
-            if out.count % 5 == 4, let card = wild.first(where: { !used.contains($0.id) }) {
-                wild.removeAll { $0.id == card.id }
-                used.insert(card.id)
-                out.append(card)
-                continue
+        while out.count < most, !pool.isEmpty {
+            if out.count % 5 == 4 {
+                pool = ArtEngine.sorted(pool) { piece in -(liked.map { alike($0, piece) }.max() ?? 0) }
+                out.append(pool.remove(at: pool.firstIndex { score(taste, $0) > -1.5 } ?? 0))
+            } else {
+                let last = Array(out.suffix(3))
+                pool = ArtEngine.sorted(pool) { piece in score(taste, piece) - 1.6 * (last.map { alike($0, piece) }.max() ?? 0) }
+                out.append(pool.removeFirst())
             }
-            guard let piece = next.next() else { break }
-            if used.insert(piece.id).inserted { out.append(piece) }
         }
         return out
     }
 
-    /// Rows like "Because bruh", for the last things they hung or saved. No piece shows in two of them.
-    func because(_ art: [ArtPiece], most: Int = 2) -> [ArtRow] {
-        var used = Set(loved)
-        var rows: [ArtRow] = []
-        for piece in loved.compactMap({ id in art.first { $0.id == id } }) where rows.count < most {
-            let close = Taste.like(piece, in: art, most: 40).filter { !used.contains($0.id) && !hidden.contains($0.id) }.prefix(12)
-            guard close.count >= ArtRow.least else { continue }
-            used.formUnion(close.map(\.id))
-            rows.append(ArtRow(id: "because-\(piece.id)", title: "Because \(piece.title.lowercased())", why: "You liked it", pieces: close.map(\.id)))
+    /// The least like what they liked, for a row of surprises.
+    func wild(_ taste: Taste) -> [ArtPiece] {
+        guard let liked = taste.likes.first.flatMap({ by[$0] }) else { return [] }
+        return ArtEngine.sorted(art.filter { !blocked(taste, $0) && $0.id != liked.id }) { -alike(liked, $0) }
+    }
+
+    /// The liked piece that is the reason for this one, if there is one.
+    func because(_ taste: Taste, _ piece: ArtPiece) -> ArtPiece? {
+        let liked = ArtEngine.sorted(taste.likes.filter { $0 != piece.id }.compactMap { by[$0] }) { alike($0, piece) }
+        return liked.first.flatMap { alike($0, piece) > 0.16 ? $0 : nil }
+    }
+
+    /// Why the wall shows a piece.
+    enum Why: Equatable { case like(String), wild }
+
+    /// Swiping on the wall: more like the one they opened, every fifth a wild card. `shown` is what
+    /// they have been through, that one first.
+    func after(_ taste: Taste, anchor: ArtPiece, shown: [String]) -> (piece: ArtPiece, why: Why)? {
+        let pool = art.filter { !shown.contains($0.id) && !blocked(taste, $0) }
+        guard !pool.isEmpty else { return nil }
+        if shown.count % 5 == 4 {
+            let liked = taste.likes.prefix(5).compactMap { by[$0] }
+            let far = pool.filter { score(taste, $0) > -1.5 && alike(anchor, $0) < 0.2 }
+            if let card = ArtEngine.sorted(far, by: { piece in -(liked.map { alike($0, piece) }.max() ?? 0) }).first { return (card, .wild) }
         }
-        return rows
-    }
-
-    /// "Top this week", newest first where nothing sets them apart.
-    static func topThisWeek(_ art: [ArtPiece]) -> [ArtPiece] { sorted(art) { Double($0.week) } }
-
-    /// "More like this": the pieces with the most in common, the piece itself left out.
-    /// One shared color alone isn't enough.
-    static func like(_ piece: ArtPiece, in art: [ArtPiece], most: Int = 12) -> [ArtPiece] {
-        let own = Set(words(of: piece))
-        func close(_ other: ArtPiece) -> Double { words(of: other).filter(own.contains).reduce(0) { $0 + part($1) } }
-        return Array(sorted(art.filter { $0.id != piece.id && close($0) >= 0.5 }, by: close).prefix(most))
-    }
-
-    /// "Match my room": art whose main colors sit well with the ones in the room, like "#d8d0c4".
-    static func match(room: [String], in art: [ArtPiece]) -> [ArtPiece] {
-        let tones = room.compactMap(Tone.init(hex:))
-        guard !tones.isEmpty else { return art }
-        return sorted(art) { piece in
-            let own = piece.colors.prefix(3).compactMap(Tone.init(hex:))
-            guard !own.isEmpty else { return -1000 }
-            // Each of the piece's colors is as good as its best partner in the room.
-            return own.reduce(0.0) { sum, tone in sum + (tones.map(tone.fit).max() ?? 0) } / Double(own.count)
+        let last = shown.last.flatMap { by[$0] } ?? anchor
+        let best = ArtEngine.sorted(pool) { piece in
+            var value = 4 * alike(anchor, piece) + 0.12 * score(taste, piece)
+            if taste.left.contains(piece.id) { value -= 2 }
+            if alike(last, piece) > 0.8 { value -= 0.6 }
+            return value
         }
+        guard let next = best.first else { return nil }
+        return (next, .like(anchor.id))
     }
 
-    /// Search and genre together. Every word has to be found in the title, the genre, a tag or a color.
-    static func find(_ text: String, genre: String? = nil, in art: [ArtPiece]) -> [ArtPiece] {
-        let asked = text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
-        return art.filter { piece in
-            if let genre, piece.genre != genre { return false }
-            let colors = piece.colors.compactMap { Tone(hex: $0)?.name }
-            let own = ([piece.title, piece.genre] + piece.tags + colors).joined(separator: " ").lowercased()
-                .split { !$0.isLetter && !$0.isNumber }.map(String.init)
-            return asked.allSatisfy { word in own.contains { $0.hasPrefix(word) } }
+    /// A varied handful: `lean` of every three close to their taste, the rest as different from each
+    /// other, and from `had`, as they can be.
+    func spread(_ taste: Taste, _ art: [ArtPiece], _ count: Int, lean: Int, had: [ArtPiece] = []) -> [ArtPiece] {
+        var pool = art
+        var out: [ArtPiece] = []
+        func apart(_ piece: ArtPiece) -> Double { (had + out).map { alike(piece, $0) }.max() ?? 0 }
+        while out.count < count, !pool.isEmpty {
+            if !taste.likes.isEmpty, out.count % 3 < lean {
+                pool = ArtEngine.sorted(pool) { score(taste, $0) - 1.5 * apart($0) }
+            } else {
+                // The most different first. Taste only settles a tie, so it is sorted on before.
+                pool = ArtEngine.sorted(ArtEngine.sorted(pool) { score(taste, $0) }) { -apart($0) }
+            }
+            out.append(pool.removeFirst())
         }
+        return out
     }
 
-    /// The genres there are, the biggest first.
-    static func genres(_ art: [ArtPiece]) -> [String] {
-        Dictionary(grouping: art, by: \.genre).map { (name: $0.key, count: $0.value.count) }
-            .sorted { $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count }.map(\.name)
+    /// The deck of the day: a third near their taste, the rest to find out more. Nothing they already
+    /// answered or have, until there is nothing else left.
+    func deck(_ taste: Taste, not saved: [String], _ count: Int) -> [ArtPiece] {
+        let open = art.filter { !blocked(taste, $0) }
+        let fresh = open.filter { taste.judged[$0.id] == nil && !saved.contains($0.id) }
+        let cards = spread(taste, fresh, count, lean: 1)
+        guard cards.count < count else { return cards }
+        let again = open.filter { piece in !cards.contains(piece) && !saved.contains(piece.id) }
+        return cards + ArtEngine.sorted(again) { -Double(taste.judged[$0.id] ?? 0) }.prefix(count - cards.count)
     }
 
-    /// Highest first. Ties go to the newest, then by id, so the order never jumps about.
-    private static func sorted(_ art: [ArtPiece], by value: (ArtPiece) -> Double) -> [ArtPiece] {
-        art.map { (piece: $0, value: value($0)) }.sorted { a, b in
-            if a.value != b.value { return a.value > b.value }
-            if a.piece.addedAt != b.piece.addedAt { return a.piece.addedAt > b.piece.addedAt }
-            return a.piece.id < b.piece.id
-        }.map(\.piece)
+    /// What these have in common: the mood most of them share, and up to three genres.
+    func vibe(_ art: [ArtPiece]) -> (mood: String, genres: [String])? {
+        guard !art.isEmpty else { return nil }
+        func most(_ all: [String]) -> [String] {
+            var count: [String: Int] = [:]
+            var order: [String] = []
+            for one in all {
+                if count[one] == nil { order.append(one) }
+                count[one, default: 0] += 1
+            }
+            return order.enumerated().sorted { (count[$0.element] ?? 0, -$0.offset) > (count[$1.element] ?? 0, -$1.offset) }.map(\.element)
+        }
+        let genres = most(art.flatMap(\.genres)).compactMap { id in Genre.all.first { $0.id == id }?.name }
+        return (most(art.map(\.mood)).first ?? "", Array(genres.prefix(3)))
     }
 
-    /// A number that looks random but is the same for the same piece on the same day.
-    private static func mix(_ id: String, _ day: Int) -> UInt32 {
-        var sum: UInt32 = 2_166_136_261
-        for byte in "\(id) \(day)".utf8 { sum = (sum ^ UInt32(byte)) &* 16_777_619 }
-        return sum
+    /// The genres with enough in them, in our own order.
+    func genres(least: Int = 3) -> [Genre] {
+        Genre.all.filter { genre in art.lazy.filter { $0.genres.contains(genre.id) }.count >= least }
+    }
+
+    func pieces(genre: String, _ taste: Taste) -> [ArtPiece] {
+        ArtEngine.sorted(art.filter { $0.genres.contains(genre) && !blocked(taste, $0) }) { score(taste, $0) }
+    }
+
+    /// Highest first. Ties stay in the order they came in.
+    static func sorted(_ art: [ArtPiece], by value: (ArtPiece) -> Double) -> [ArtPiece] {
+        art.enumerated().map { (at: $0.offset, piece: $0.element, value: value($0.element)) }
+            .sorted { $0.value == $1.value ? $0.at < $1.at : $0.value > $1.value }
+            .map(\.piece)
     }
 }
 
-/// A color as people see it: which hue, how strong, how light.
-struct Tone: Equatable {
-    /// 0 to 360.
-    let hue: Double
-    /// 0 to 1.
-    let strength: Double
-    let light: Double
+/// "Tap 3 you'd actually hang": nine pictures, and a refresh that swaps the ones nobody tapped.
+struct PickThree {
+    static let slots = 9
+    static let need = 3
 
-    init(red: Double, green: Double, blue: Double) {
-        let top = max(red, green, blue), low = min(red, green, blue), span = top - low
-        light = (top + low) / 2
-        strength = span == 0 ? 0 : span / (1 - abs(2 * light - 1))
-        var turn = 0.0
-        if span > 0 {
-            if top == red { turn = (green - blue) / span } else if top == green { turn = 2 + (blue - red) / span } else { turn = 4 + (red - green) / span }
+    private let engine: ArtEngine
+    private(set) var shown: [String]
+    private(set) var picked: [String] = []
+    /// How often each was offered.
+    private var offered: [String: Int] = [:]
+
+    /// Starts with nine that are as different from each other as they can be, so the taps say a lot.
+    init(_ engine: ArtEngine) {
+        self.engine = engine
+        let ours = engine.art.filter(\.pick)
+        shown = engine.spread(Taste(), ours.count >= PickThree.slots ? ours : engine.art, PickThree.slots, lean: 0).map(\.id)
+        for id in shown { offered[id] = 1 }
+    }
+
+    var isDone: Bool { picked.count >= PickThree.need }
+    var toGo: Int { max(PickThree.need - picked.count, 0) }
+
+    /// More than three is fine.
+    mutating func tap(_ id: String) {
+        if let at = picked.firstIndex(of: id) { picked.remove(at: at) } else if shown.contains(id) { picked.append(id) }
+    }
+
+    /// Worked out again each time, so a tap that was taken back leaves nothing behind.
+    var taste: Taste {
+        var taste = Taste()
+        for piece in engine.art where offered[piece.id] != nil && !picked.contains(piece.id) { engine.learn(&taste, .untapped, piece.id) }
+        for id in picked { engine.learn(&taste, .saved, id) }
+        return taste
+    }
+
+    /// New ones in the places nobody tapped; tapped ones stay where they are. With something tapped,
+    /// two of every three new ones lean toward it. A picture comes back only after all the others.
+    mutating func refresh() {
+        let free = shown.filter { !picked.contains($0) }.count
+        let others = engine.art.filter { !shown.contains($0.id) }
+        let least = others.map { offered[$0.id] ?? 0 }.min() ?? 0
+        var pool = others.filter { (offered[$0.id] ?? 0) == least }
+        if pool.count < free {
+            let more = ArtEngine.sorted(others.filter { (offered[$0.id] ?? 0) != least }) { -Double(offered[$0.id] ?? 0) }
+            pool += more.prefix(free - pool.count)
         }
-        hue = (turn * 60 + 360).truncatingRemainder(dividingBy: 360)
-    }
-
-    init?(hex: String) {
-        guard hex.hasPrefix("#"), hex.count == 7, let number = Int(hex.dropFirst(), radix: 16) else { return nil }
-        self.init(red: Double(number >> 16) / 255, green: Double((number >> 8) & 255) / 255, blue: Double(number & 255) / 255)
-    }
-
-    /// Greys, browns, whites and blacks go with everything.
-    var isQuiet: Bool { strength < 0.18 || light > 0.93 || light < 0.08 }
-
-    var name: String {
-        if light > 0.88 && strength < 0.5 || light > 0.95 { return "white" }
-        if light < 0.12 { return "black" }
-        if strength < 0.12 { return "gray" }
-        switch hue {
-        case ..<15, 345...: return light > 0.7 ? "pink" : "red"
-        case ..<45: return light < 0.45 ? "brown" : "orange"
-        case ..<70: return "yellow"
-        case ..<165: return "green"
-        case ..<200: return "teal"
-        case ..<255: return "blue"
-        case ..<290: return "purple"
-        default: return "pink"
-        }
-    }
-
-    /// 0 to 1: near the same hue, or across from it, looks meant. A little off looks like a mistake.
-    func fit(_ other: Tone) -> Double {
-        if isQuiet || other.isQuiet { return 0.6 }
-        let apart = abs(hue - other.hue)
-        let turn = min(apart, 360 - apart)
-        if turn <= 25 { return 1 - turn / 125 }
-        if turn >= 150 { return 0.75 }
-        return 0.25
+        var fresh = engine.spread(taste, pool, free, lean: picked.isEmpty ? 0 : 2, had: picked.compactMap { engine.by[$0] }).map(\.id)
+        shown = shown.map { picked.contains($0) || fresh.isEmpty ? $0 : fresh.removeFirst() }
+        for id in shown where !picked.contains(id) { offered[id, default: 0] += 1 }
     }
 }

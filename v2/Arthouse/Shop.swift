@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What the server sells, what is in the basket, and what this person has ordered.
+/// What the server sells, and what this person has ordered.
 @MainActor
 final class Shop: ObservableObject {
     struct Catalog: Decodable {
@@ -48,19 +48,14 @@ final class Shop: ObservableObject {
         }
     }
 
-    /// One print someone wants.
-    struct Item: Identifiable {
-        let id = UUID()
-        let subject: Subject
-        let product: Product
-    }
-
     private struct Orders: Decodable { let orders: [Order] }
     private struct Checkout: Decodable { let url: URL }
 
     @Published private(set) var catalog: Catalog?
     @Published private(set) var orders: [Order] = []
-    @Published private(set) var basket: [Item] = []
+    /// Debug builds only: made-up prices and a payment that never leaves the phone, so buying can be
+    /// tried before anything is for sale, and a debug build can't charge anyone.
+    @Published private(set) var isPractice = false
 
     // MARK: Prices
 
@@ -87,30 +82,60 @@ final class Shop: ObservableObject {
         (Double(cents) / 100).formatted(.currency(code: "USD").precision(.fractionLength(cents % 100 == 0 ? 0 : 2)))
     }
 
-    // MARK: The basket
-
-    var room: Int { Hanging.most - basket.count }
-
-    /// Puts everything on the wall into the basket. False if it doesn't fit in one order.
-    func add(_ hanging: Hanging) -> Bool {
-        guard hanging.subjects.count <= room else { return false }
-        basket += hanging.subjects.map { Item(subject: $0, product: hanging.product) }
-        Track.event(.addedToBasket, ["kind": hanging.product.kind.id, "size": hanging.product.size.id, "count": hanging.subjects.count])
-        return true
+    /// What this can be bought as, the cheapest first. Without prices: every size it comes in, as a poster.
+    func choices(_ hanging: Hanging) -> [Product] {
+        let frame = hanging.product.frame
+        guard isOpen else { return hanging.sizes.map { Product(kind: .poster, size: $0, frame: frame) } }
+        let all = PrintKind.allCases.flatMap { kind in hanging.sizes.map { Product(kind: kind, size: $0, frame: frame) } }
+        // A set hangs side by side, so it comes in the smallest sizes.
+        let fits = hanging.isSet ? all.filter { $0.size.width <= 12 } : all
+        let sold = fits.compactMap { product in price(product).map { (product: product, price: $0) } }
+        return sold.enumerated().sorted { ($0.element.price, $0.offset) < ($1.element.price, $1.offset) }.map(\.element.product)
     }
 
-    func remove(_ item: Item) { basket.removeAll { $0.id == item.id } }
-    func emptyBasket() { basket = [] }
+    /// The second cheapest: big enough to fill a wall.
+    func usual(_ hanging: Hanging) -> Product? {
+        let all = choices(hanging)
+        return all.count > 1 && !hanging.isSet ? all[1] : all.first
+    }
+
+    /// "from $30", for a piece in a row.
+    func from(_ piece: ArtPiece) -> String? {
+        var least: Int?
+        for kind in PrintKind.allCases {
+            for size in piece.sizes.compactMap({ PrintSize.with(id: $0) }) {
+                if let price = price(Product(kind: kind, size: size)) { least = min(least ?? price, price) }
+            }
+        }
+        return least.map { "from \(Shop.money($0))" }
+    }
+
+    func total(_ hanging: Hanging) -> Int? { total(hanging.subjects.map { _ in hanging.product }) }
 
     // MARK: The server
 
     func open() async {
-        guard Backend.isReady else { return }
+        guard Backend.isReady else { return practice() }
         do {
             catalog = try JSONDecoder().decode(Catalog.self, from: try await Backend.call("GET", "v1/catalog"))
         } catch {
             PhoneLog.step("shop stays closed", ["error": LogText.reason(error)])
         }
+        practice()
+    }
+
+    /// A debug build never uses a shop that takes real money.
+    private func practice() {
+        #if DEBUG
+        if let catalog, catalog.buying, catalog.test { return }
+        func size(_ id: String, _ price: Int, _ more: Int) -> Catalog.Size { Catalog.Size(id: id, price: price, more: more) }
+        isPractice = true
+        catalog = Catalog(buying: true, test: true, kinds: [
+            Catalog.Kind(id: "poster", about: "", sizes: [size("12x16", 3000, 1000), size("12x18", 3000, 1000), size("16x24", 4000, 3000), size("18x24", 4000, 3000)]),
+            Catalog.Kind(id: "canvas", about: "", sizes: [size("12x16", 5000, 4000), size("12x18", 5000, 4000)]),
+            Catalog.Kind(id: "framed", about: "", sizes: [size("12x16", 6000, 5000), size("12x18", 6000, 5000)]),
+        ])
+        #endif
     }
 
     func loadOrders() async throws {
@@ -121,20 +146,21 @@ final class Shop: ObservableObject {
         try JSONDecoder().decode(Order.self, from: try await Backend.call("GET", "v1/orders/\(id)"))
     }
 
-    /// Makes the order from the basket, sends the photos in it and gives back the payment page.
-    func checkout() async throws -> (id: String, page: URL) {
-        let items = basket
-        let asked: [[String: Any]] = items.map { item in
-            var want: [String: Any] = ["kind": item.product.kind.id, "size": item.product.size.id]
-            if item.product.kind == .framed { want["frame"] = item.product.frame.id }
-            if let art = item.subject.art { want["art"] = art.id } else { want["landscape"] = item.subject.landscape }
+    /// Makes the order, sends the photos in it and gives back the payment page.
+    func checkout(_ hanging: Hanging) async throws -> (id: String, page: URL) {
+        guard !isPractice else { throw Backend.Failure.notReady }
+        let (subjects, product) = (hanging.subjects, hanging.product)
+        let asked: [[String: Any]] = subjects.map { subject in
+            var want: [String: Any] = ["kind": product.kind.id, "size": product.size.id]
+            if product.kind == .framed { want["frame"] = product.frame.id }
+            if let art = subject.art { want["art"] = art.id } else { want["landscape"] = subject.landscape }
             return want
         }
         // The server makes the print files of our own art in this call, which takes it a while.
         let order = try JSONDecoder().decode(Order.self, from: try await Backend.call("POST", "v1/orders", json: ["items": asked], timeout: 90))
-        for (n, item) in items.enumerated() {
-            guard case .photo(let picture) = item.subject.source else { continue }
-            let crop = item.subject.crop(for: item.product.size)
+        for (n, subject) in subjects.enumerated() {
+            guard case .photo(let picture) = subject.source else { continue }
+            let crop = subject.crop(for: product.size)
             let file = try await Task.detached(priority: .userInitiated) { try picture.printFile(crop) }.value
             _ = try await Backend.call("PUT", "v1/orders/\(order.id)/photo/\(n)", jpeg: file, timeout: 120)
         }
@@ -144,7 +170,7 @@ final class Shop: ObservableObject {
             PhoneLog.fail("payment page from somewhere else")
             throw Backend.Failure.said(0, "Something went wrong. Nothing was charged.")
         }
-        Track.event(.checkoutOpened, ["count": items.count])
+        Track.event(.checkoutOpened, ["count": subjects.count, "kind": product.kind.id, "size": product.size.id])
         return (order.id, checkout.url)
     }
 }

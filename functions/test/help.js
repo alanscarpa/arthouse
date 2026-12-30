@@ -18,7 +18,7 @@ setSink((severity, line) => lines.push(line));
 
 /** One framed photo, the simplest order. */
 export const one = (item = {}) => ({ items: [{ kind: 'framed', size: '12x16', frame: 'black', landscape: false, ...item }] });
-export const PIECE = { title: 'Nope', genre: 'funny', tags: ['dorm', 'words'], source: 'words' };
+export const PIECE = { title: 'Nope', genres: ['funny', 'words'], mood: 'loud', rooms: ['dorm'], tags: ['dorm', 'words'], source: 'words' };
 
 /** A real JPEG with a location in it. */
 export async function jpeg(width, height) {

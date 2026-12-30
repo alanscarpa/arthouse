@@ -9,10 +9,12 @@
 //   node tools/art.js pick <id>…         puts them in "Our picks" (or: unpick)
 //   node tools/art.js rows <file.json>   sets the named rows, in order, replacing the ones before:
 //     [{ "id": "over-the-bed", "title": "Over the bed", "why": "Wide ones and sets", "tags": ["bedroom"] }]
-//     A row takes genres, tags and pieces (IDs, shown first).
+//     A row takes genres, tags and pieces (IDs, shown first), or sets (lists of 2 to 6 IDs to hang together).
 //
 // A folder holds piece.json and print-3x4.jpg, print-4x5.jpg and print-2x3.jpg (or .png), whichever it has:
-//   { "title": "…", "genre": "funny", "tags": ["dorm", "kitchen"], "source": "words", "credit": null }
+//   { "id": "no-cat", "title": "No", "genres": ["funny", "animals"], "mood": "loud", "tags": ["cat"], "rooms": ["dorm"],
+//     "source": "drawn", "credit": null, "prints": { "2x3": "../somewhere/no-cat.png" } }
+// "id" and "prints" can be left out. "prints" says where a print file is when it isn't in the folder.
 
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -30,6 +32,7 @@ async function read(folder) {
     const [, shape] = /^print-(\dx\d)\.(?:jpe?g|png)$/.exec(name) ?? [];
     if (shape) prints[shape] = await readFile(join(folder, name));
   }
+  for (const [shape, path] of Object.entries(piece.prints ?? {})) prints[shape] = await readFile(join(folder, path));
   return { piece, prints };
 }
 

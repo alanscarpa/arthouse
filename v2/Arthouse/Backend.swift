@@ -44,7 +44,8 @@ enum Backend {
         }
     }
 
-    static func headers() async throws -> [String: String] {
+    /// `quiet` for the phone's own log: a line about a failed line would never end.
+    static func headers(quiet: Bool = false) async throws -> [String: String] {
         guard isReady else { return [:] }
         let user: User
         if let current = Auth.auth().currentUser {
@@ -57,7 +58,7 @@ enum Backend {
         do {
             headers["X-Firebase-AppCheck"] = try await AppCheck.appCheck().token(forcingRefresh: false).token
         } catch {
-            PhoneLog.trouble("no App Check token", error) // the server decides if it's needed
+            if !quiet { PhoneLog.trouble("no App Check token", error) } // the server decides if it's needed
         }
         return headers
     }
@@ -121,7 +122,8 @@ enum Track {
         case searched = "searched"
         case hung = "picture_hung"
         case shared = "picture_shared"
-        case addedToBasket = "basket_added"
+        case sizesOpened = "sizes_opened"
+        case deckDone = "deck_done"
         case checkoutOpened = "checkout_opened"
         case ordered = "print_ordered"
     }

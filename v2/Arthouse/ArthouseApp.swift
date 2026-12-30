@@ -14,10 +14,11 @@ struct ArthouseApp: App {
 
     var body: some Scene {
         WindowGroup {
-            HomeView()
+            RootView()
                 .environmentObject(gallery)
                 .environmentObject(shop)
-                .tint(Look.accent)
+                .tint(Look.ink)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .task {
                     async let art: Void = gallery.load()
                     async let prices: Void = shop.open()
@@ -27,6 +28,7 @@ struct ArthouseApp: App {
                 .task { DebugBadge.show() }
                 #endif
                 .onChange(of: phase) { _, now in
+                    if now == .active { gallery.refreshDay() }
                     if now == .background { Task { await gallery.tellServer() } }
                 }
         }

@@ -177,7 +177,7 @@ extension PhoneLog {
     /// Plain URLSession, and no log lines of its own: a log about sending the log would never end.
     private static func send(_ batch: [LogLine]) async -> Bool {
         guard Backend.isReady, !batch.isEmpty, let url = URL(string: "\(Backend.url)/v1/log"),
-              let headers = try? await Backend.headers() else { return false }
+              let headers = try? await Backend.headers(quiet: true) else { return false }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 20

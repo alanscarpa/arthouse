@@ -14,7 +14,9 @@ struct PrintSize: Identifiable, Hashable {
         PrintSize(id: "8x10", width: 8, height: 10),
         PrintSize(id: "11x14", width: 11, height: 14),
         PrintSize(id: "12x16", width: 12, height: 16),
+        PrintSize(id: "12x18", width: 12, height: 18),
         PrintSize(id: "16x20", width: 16, height: 20),
+        PrintSize(id: "16x24", width: 16, height: 24),
         PrintSize(id: "18x24", width: 18, height: 24),
         PrintSize(id: "24x36", width: 24, height: 36),
     ]
@@ -61,13 +63,20 @@ enum FrameStyle: String, CaseIterable, Identifiable {
 /// One way to print a picture. `frame` counts only when it is framed, but is remembered.
 struct Product: Hashable {
     var kind = PrintKind.poster
-    var size = PrintSize.all[2]
+    var size = PrintSize(id: "12x16", width: 12, height: 16)
     var frame = FrameStyle.black
+
+    /// A poster in the biggest of these sizes that is at most `width` inches wide.
+    static func poster(_ sizes: [String], upTo width: Double) -> Product {
+        let known = PrintSize.all.filter { sizes.contains($0.id) }
+        guard let size = known.last(where: { $0.width <= width }) ?? known.first else { return Product() }
+        return Product(kind: .poster, size: size)
+    }
 
     /// The server's name for its price.
     var priceKey: String { "\(kind.id):\(size.id)" }
     var words: String {
-        kind == .framed ? "\(size.name) in, framed in \(frame.rawValue)" : "\(size.name) in \(kind.rawValue)"
+        kind == .framed ? "\(size.name), \(frame.rawValue) frame" : "\(size.name) \(kind.name.lowercased())"
     }
 }
 

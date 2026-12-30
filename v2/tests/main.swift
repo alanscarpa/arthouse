@@ -4,6 +4,7 @@ var failed = 0
 func check(_ ok: Bool, _ what: String, line: Int = #line) {
     if !ok { failed += 1; print("FAILED line \(line): \(what)") }
 }
+func near(_ one: Double, _ two: Double) -> Bool { abs(one - two) < 0.0001 }
 
 // The log keeps nothing private.
 for secret in ["Bearer abcdefghijklmnopqrstuvwx", "me.too@example.com", "sk_live_abcdefgh1234", "https://x.test/a.jpg?sig=SECRETSIG"] {
@@ -16,7 +17,7 @@ check(LogText.newTapID().count == 12, "tap ID")
 let tall = PhotoFit.crop(photoWidth: 3000, photoHeight: 4000, shape: 12.0 / 16)
 check(tall == PhotoFit.Crop(x: 0, y: 0, width: 1, height: 1), "same shape: nothing cut")
 let wide = PhotoFit.crop(photoWidth: 4000, photoHeight: 2000, shape: 1, focusX: 0.9)
-check(abs(wide.width - 0.5) < 1e-9 && abs(wide.x - 0.5) < 1e-9 && wide.height == 1, "the focus stops at the edge")
+check(near(wide.width, 0.5) && near(wide.x, 0.5) && wide.height == 1, "the focus stops at the edge")
 check(PhotoFit.dpi(photoWidth: 1200, photoHeight: 1600, crop: tall, inchesWide: 12, inchesHigh: 16) == 100, "dots per inch")
 check(PhotoFit.quality(dpi: 85) == .tooSmall && PhotoFit.quality(dpi: 86) == .soft && PhotoFit.quality(dpi: 200) == .great, "quality steps")
 
@@ -25,45 +26,111 @@ let middles = SetLayout.middles(widths: [10, 20, 10], gap: 2)
 check(middles == [-17, 0, 17], "three in a row: \(middles)")
 check(SetLayout.middles(widths: [8], gap: 2) == [0] && SetLayout.middles(widths: [], gap: 2).isEmpty, "one or none")
 
-// Taste.
-func piece(_ id: String, _ genre: String, _ tags: [String] = [], colors: [String] = ["#808080"], at: Double = 0, week: Int = 0, title: String? = nil) -> ArtPiece {
-    ArtPiece(id: id, title: title ?? id, genre: genre, tags: tags, colors: colors, credit: nil, landscape: false, sizes: ["12x16"], width: 3, height: 4,
-             view: URL(string: "https://x.test/v")!, thumb: URL(string: "https://x.test/t")!, addedAt: at, week: week)
-}
-let funny = (0..<8).map { piece("funny\($0)", "funny", ["dorm"], at: Double($0)) }
-let calm = (0..<8).map { piece("calm\($0)", "abstract", ["bedroom"], at: Double(10 + $0), week: $0) }
-let all = funny + calm
+// Products.
+check(Product.poster(["12x18", "16x24", "24x36"], upTo: 18).size.id == "16x24" && Product.poster(["24x36"], upTo: 12).size.id == "24x36", "a poster that fits")
+
+// The art that comes with the app. The numbers come from the tappable version's own code, run on the same art.
+let file = URL(fileURLWithPath: CommandLine.arguments[1])
+let list = try! JSONDecoder().decode(ArtList.self, from: Data(contentsOf: file))
+let engine = ArtEngine(list.art)
+func of(_ id: String) -> ArtPiece { engine.by[id]! }
+func ids(_ art: [ArtPiece]) -> [String] { art.map(\.id) }
+check(list.art.count == 17 && list.rows.first?.id == "our-picks", "all there")
+check(list.rows.allSatisfy { row in (row.pieces + (row.sets ?? []).flatMap { $0 }).allSatisfy { engine.by[$0] != nil } }, "rows only name art we have")
+
+check(near(engine.alike(of("bruh"), of("nope")), 0.725924) && near(engine.alike(of("no-cat"), of("long-day")), 0.414897) && near(engine.alike(of("detour"), of("wave-ink")), 0.235852), "how alike")
+check(ids(engine.moreLike(of("no-cat"))) == ["horse-2-of-2", "5-mins-away", "long-day", "nope", "just-friends", "the-big-light", "bruh", "spacious", "the-chair", "quarter-turns", "checkered-ball", "wave-loud", "scream-ink", "wave-ink", "detour", "scream-loud"], "more like this")
 
 var taste = Taste()
-check(taste.forYou(all, day: 1).map(\.id) == Taste.topThisWeek(all).map(\.id), "knows nothing yet: what others like")
-check(Taste.topThisWeek(all).first?.id == "calm7", "most liked first")
-check(taste.because(all).isEmpty, "no reason yet")
-taste.learn(.hung, funny[0])
-check(taste.knowsEnough, "one on the wall is enough")
-let list = taste.forYou(all, day: 1)
-check(Set(list.map(\.id)) == Set(all.map(\.id)) && list.count == all.count, "everything once")
-check(list.prefix(4).allSatisfy { $0.genre == "funny" }, "their style first")
-check(list[4].genre == "abstract", "the fifth is a wild card")
-check(taste.forYou(all, day: 1) == list, "the same all day")
-let because = taste.because(all)
-check(because.count == 1 && because[0].title == "Because funny0" && !because[0].pieces.contains("funny0") && because[0].pieces.count == 7, "because: \(because)")
-taste.learn(.notForMe, funny[1])
-check(!taste.forYou(all, day: 1).contains { $0.id == "funny1" } && !taste.because(all)[0].pieces.contains("funny1"), "not for me goes away")
-let saved = try! JSONDecoder().decode(Taste.self, from: JSONEncoder().encode(taste))
-check(saved == taste, "kept between launches")
+check(!taste.knowsEnough, "knows nothing yet")
+engine.learn(&taste, .saved, "bruh")
+engine.learn(&taste, .saved, "no-cat")
+engine.learn(&taste, .saved, "the-big-light")
+engine.learn(&taste, .passed, "wave-ink")
+check(taste.knowsEnough && taste.likes == ["the-big-light", "no-cat", "bruh"], "likes, newest first")
+check(near(engine.score(taste, of("nope")), 9.35266) && near(engine.score(taste, of("scream-ink")), 0.226029), "scores \(engine.score(taste, of("nope")))")
+check(ids(engine.forYou(taste)) == ["no-cat", "nope", "horse-2-of-2", "bruh", "wave-ink", "5-mins-away", "spacious", "long-day"], "for you: \(ids(engine.forYou(taste)))")
 
-// Search, by title, genre, tag and color.
-let red = piece("r", "abstract", colors: ["#e01020"], title: "Big Loud Dot")
-check(Taste.find("loud red", in: all + [red]).map(\.id) == ["r"], "every word counts")
-check(Taste.find("abst", in: all).count == 8 && Taste.find("dorm", genre: "abstract", in: all).isEmpty, "genre and tag")
-check(Taste.genres(funny + [red]) == ["funny", "abstract"], "biggest genre first")
+// Swiping on the wall: more like the one they opened, every fifth a wild card.
+var walked = ["no-cat"]
+var wild: [Int] = []
+while walked.count < 10, let next = engine.after(taste, anchor: of("no-cat"), shown: walked) {
+    if next.why == .wild { wild.append(walked.count) } else { check(next.why == .like("no-cat"), "why it shows") }
+    walked.append(next.piece.id)
+}
+check(walked == ["no-cat", "horse-2-of-2", "5-mins-away", "long-day", "wave-ink", "the-big-light", "nope", "bruh", "spacious", "scream-ink"] && wild == [4, 9], "the wall: \(walked) \(wild)")
+check(engine.after(taste, anchor: of("no-cat"), shown: list.art.map(\.id)) == nil, "seen them all")
 
-// Colors.
-check(Tone(hex: "#e01020")?.name == "red" && Tone(hex: "#ffffff")?.name == "white" && Tone(hex: "#1030c0")?.name == "blue" && Tone(hex: "red") == nil, "color names")
-let blue = piece("b", "x", colors: ["#1040c0"]), green = piece("g", "x", colors: ["#20a030"])
-check(Taste.match(room: ["#2050d0"], in: [green, blue]).first?.id == "b", "a blue room gets blue")
-let pixels: [UInt8] = Array(repeating: [250, 250, 250, 255], count: 3).flatMap { $0 } + [200, 10, 10, 255]
-check(RoomColors.biggest(pixels, most: 2) == ["#fafafa", "#c80a0a"], "the room's colors")
+// The deck: ten, and nothing they already have.
+let mine = ["bruh", "no-cat", "the-big-light"]
+let deck = ids(engine.deck(taste, not: mine, 10))
+check(deck == ["horse-2-of-2", "scream-loud", "wave-ink", "nope", "detour", "the-chair", "5-mins-away", "just-friends", "spacious", "long-day"], "the deck: \(deck)")
+var tired = taste
+for (at, id) in deck.enumerated() { tired.judged[id] = at + 1 }
+let second = ids(engine.deck(tired, not: mine, 10))
+check(second.count == 10 && Set(second).count == 10 && Set(second.prefix(4)).isDisjoint(with: deck + mine), "new ones first the next day: \(second)")
+let vibe = engine.vibe(["bruh", "no-cat", "the-big-light", "nope"].map(of))
+check(vibe?.mood == "loud" && vibe?.genres == ["Funny", "Words", "Retro"], "their vibe: \(String(describing: vibe))")
+check(engine.vibe([]) == nil, "no yeps, no vibe")
+
+engine.learn(&taste, .nah, "the-chair")
+check(ids(engine.forYou(taste)) == ["no-cat", "nope", "horse-2-of-2", "bruh", "wave-ink", "spacious", "5-mins-away", "quarter-turns"] && !engine.blocked(taste, of("the-chair")), "a nope is soft: \(ids(engine.forYou(taste)))")
+engine.learn(&taste, .notMyStyle, "horse-2-of-2")
+check(engine.blocked(taste, of("horse-2-of-2")), "not my style goes away")
+check(ids(engine.forYou(taste)) == ["nope", "bruh", "quarter-turns", "spacious", "wave-ink", "checkered-ball", "scream-loud", "detour"], "and so does what is close: \(ids(engine.forYou(taste)))")
+check(engine.because(taste, of("nope"))?.id == "bruh", "because bruh")
+let kept = try! JSONDecoder().decode(Taste.self, from: JSONEncoder().encode(taste))
+check(kept == taste, "kept between launches")
+
+// Rooms.
+let dorm = RoomPalette(wall: "#ecebe9", accents: ["#ffd23f", "#ff4f8b", "#2f55d4", "#1fa37a"])
+check(near(engine.fit(dorm, of("nope")), 0.166153) && Array(ids(engine.match(dorm)).prefix(6)) == ["the-big-light", "quarter-turns", "spacious", "scream-loud", "checkered-ball", "wave-loud"], "right for the dorm")
+var pixels: [UInt8] = []
+let paint: [[UInt8]] = [[236, 235, 233, 255], [255, 210, 63, 255], [47, 85, 212, 255], [120, 90, 70, 255]]
+for y in 0..<16 {
+    for x in 0..<16 {
+        var which = 0
+        if y >= 9 { which = x < 5 ? 1 : x < 9 ? 2 : 3 }
+        pixels += paint[which]
+    }
+}
+let read = RoomPalette.read(pixels)
+check(read?.wall == "#ecebe9" && read?.accents.first == "#ffd23f", "a room's colors: \(String(describing: read))")
+check(RoomPalette.read([1, 2, 3, 4]) == nil, "too little to read")
+
+// Search.
+let search = ArtSearch(engine)
+check(Set(search.find("cats").exact) == ["no-cat"], "cats: \(search.find("cats"))")
+check(search.find("blue abstract").exact.first == "checkered-ball", "two words: \(search.find("blue abstract"))")
+let typo = search.find("abstrct")
+check(typo.fixed == ["abstract"] && Set(typo.exact) == ["quarter-turns", "checkered-ball", "detour", "scream-loud"], "a typo: \(typo)")
+let frog = search.find("frog")
+check(frog.missing == ["frog"] && frog.exact.isEmpty && !frog.near.isEmpty, "no frog, but close: \(frog)")
+check(search.find("puppy").exact == ["long-day"] && search.find("horse").exact == ["horse-2-of-2"], "ones we do have")
+let cheap = search.find("something funny for the kitchen under $40")
+check(cheap.under == 40 && Set(cheap.exact) == ["no-cat", "the-big-light"], "price and room: \(cheap)")
+check(search.find("zzzzqq").exact.isEmpty && !search.find("zzzzqq").near.isEmpty, "never empty")
+check(ArtSearch.steps("abstrct", "abstract") == 1 && ArtSearch.steps("teh", "the") == 1, "letters to change")
+
+// Tap three.
+var pick = PickThree(engine)
+check(pick.shown == ["bruh", "wave-loud", "checkered-ball", "no-cat", "scream-loud", "the-chair", "the-big-light", "long-day", "nope"], "the first nine: \(pick.shown)")
+var untouched = pick
+untouched.refresh()
+check(untouched.shown == ["scream-ink", "quarter-turns", "5-mins-away", "spacious", "just-friends", "detour", "horse-2-of-2", "wave-ink", "nope"], "nothing tapped, all new: \(untouched.shown)")
+pick.tap("no-cat")
+pick.tap("wave-loud")
+pick.tap("scream-loud")
+check(pick.isDone, "three is enough")
+pick.tap("no-cat")
+check(pick.toGo == 1 && !pick.isDone, "tap again to let go")
+pick.refresh()
+check(pick.shown == ["wave-ink", "wave-loud", "scream-ink", "5-mins-away", "scream-loud", "quarter-turns", "detour", "spacious", "just-friends"], "tapped ones stay where they are: \(pick.shown)")
+pick.refresh()
+check(pick.shown == ["checkered-ball", "wave-loud", "the-big-light", "long-day", "scream-loud", "bruh", "nope", "no-cat", "horse-2-of-2"], "the others before any comes back: \(pick.shown)")
+pick.tap("bruh")
+pick.tap("nope")
+check(pick.picked == ["wave-loud", "scream-loud", "bruh", "nope"] && pick.taste.likes == ["nope", "bruh", "scream-loud", "wave-loud"], "more than three is fine")
 
 print(failed == 0 ? "All good" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)
