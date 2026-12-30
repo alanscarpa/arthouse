@@ -5,9 +5,10 @@ import { shop, jpeg, person, refused, db, PIECE } from './help.js';
 import { colorsOf, checkPiece, sizesFor } from '../art.js';
 import { printFile } from '../photo.js';
 import { sizeOf } from '../catalog.js';
+import { topRow, rowsOf, checkRows, pointsFrom } from '../rows.js';
 
 const DAY = 24 * 3600_000;
-const find = async (s, id) => (await s.art.list()).find((p) => p.id === id);
+const find = async (s, id) => (await s.art.list()).art.find((p) => p.id === id);
 
 test('a new piece waits, shows once approved, and goes when taken off', async () => {
   const s = shop();
@@ -80,4 +81,67 @@ test('the file for the printer has the exact shape, and at least the 200 dots pe
   assert.deepEqual([big.width, big.dpi], [3600, 500]);
   const wide = await printFile(await jpeg(5400, 3600), sizeOf('24x36'), true);
   assert.deepEqual([wide.width, wide.height, wide.dpi], [7200, 4800, 150]);
+});
+
+const pieces = Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, genre: i < 5 ? 'funny' : 'abstract', tags: i % 2 ? ['bedroom'] : [], pick: i > 6 }));
+const map = (o) => new Map(Object.entries(o));
+
+test('the top row is picks, then most hung, then top sellers, and never before the numbers are real', () => {
+  const points = pointsFrom('hung=20/3, sold=5/3');
+  const top = (hung, sold) => topRow(pieces, { hung: map(hung), sold: map(sold) }, points);
+  assert.deepEqual(top({}, {}), { id: 'our-picks', title: 'Our picks', why: null, pieces: ['p7', 'p8', 'p9'] });
+  assert.equal(top({ p0: 500, p1: 500 }, {}).id, 'our-picks', 'two pieces are not a row');
+  assert.equal(top({ p0: 5, p1: 5, p2: 5 }, {}).id, 'our-picks', 'too few in all');
+  assert.deepEqual(top({ p0: 5, p1: 9, p2: 6 }, { p3: 4, p4: 0 }).pieces, ['p1', 'p2', 'p0']);
+  const sellers = top({ p0: 5, p1: 9, p2: 6 }, { p3: 1, p4: 3, p5: 1, p6: -1 });
+  assert.deepEqual([sellers.title, sellers.pieces], ['Top sellers', ['p4', 'p3', 'p5']]);
+  assert.equal(topRow(pieces, { hung: map({ p0: 99, p1: 99, p2: 99 }), sold: map({}) }, {}).id, 'our-picks', 'no points set: never');
+  for (const bad of ['sold=5', 'likes=5/5', 'sold=5/1', 'sold=-1/5']) assert.throws(() => pointsFrom(bad), /TOP_ROW/);
+});
+
+test('our own rows keep their order and reason, and half-empty ones are left out', () => {
+  const rows = checkRows([
+    { id: 'over-the-bed', title: 'Over the bed', why: 'Calm ones', tags: ['bedroom'], pieces: ['p8', 'gone'] },
+    { id: 'thin', title: 'Thin', pieces: ['p1'] },
+    { id: 'abstract', title: 'Abstract', genres: ['abstract'] },
+  ]);
+  const all = rowsOf(pieces, rows, { hung: map({}), sold: map({}) }, {});
+  assert.deepEqual(all.map((r) => r.id), ['our-picks', 'over-the-bed', 'abstract', 'just-in']);
+  assert.deepEqual(all[1], { id: 'over-the-bed', title: 'Over the bed', why: 'Calm ones', pieces: ['p8', 'p1', 'p3', 'p5', 'p7', 'p9'] });
+  assert.deepEqual(rowsOf([], rows, { hung: map({}), sold: map({}) }, {}), []);
+  for (const bad of [{}, [{ id: 'A b', title: 'x', tags: ['a'] }], [{ id: 'a', title: '', tags: ['a'] }], [{ id: 'a', title: 'x' }], [{ id: 'a', title: 'x', tags: 'bed' }], [{ id: 'a', title: 'x', tags: ['a'] }, { id: 'a', title: 'y', tags: ['a'] }]]) assert.throws(() => checkRows(bad));
+});
+
+test('a sale counts the piece and the day, once, not who bought it, and a refund takes it off', async () => {
+  const s = shop({ live: true });
+  const id = await s.piece({ title: 'Sold one' });
+  const uid = person();
+  const want = { items: [1, 2].map(() => ({ kind: 'poster', size: '12x16', frame: null, art: id })) };
+  const { id: order, session } = await s.toPaid(uid, want);
+  await s.orders.stripeEvent(s.paidEvent(order, session)); // Stripe says it twice
+  const today = db.doc(`taste/${new Date().toISOString().slice(0, 10)}`);
+  const count = async () => (await today.get()).get('sold')?.[id];
+  assert.equal(await count(), 2);
+  assert.ok(!JSON.stringify((await today.get()).data()).includes(uid) && !JSON.stringify((await today.get()).data()).includes(order));
+  const refund = { type: 'charge.refunded', livemode: true, data: { object: { refunded: true, payment_intent: `pi_${order}` } } };
+  await s.orders.stripeEvent(refund);
+  await s.orders.stripeEvent(refund);
+  assert.equal(await count(), 0);
+
+  const trial = shop();
+  const other = await trial.piece({ title: 'Test sale' });
+  await trial.toPaid(person(), { items: [{ kind: 'poster', size: '12x16', frame: null, art: other }] });
+  assert.equal((await today.get()).get('sold')[other], undefined, 'test orders never count');
+});
+
+test('picks and rows we set show in the list', async () => {
+  const s = shop();
+  const mine = [];
+  for (const title of ['One', 'Two', 'Three']) { s.wait(1000); mine.push(await s.piece({ title, tags: ['row-test'] })); }
+  await s.art.setPick(mine[0], true);
+  await s.art.setRows([{ id: 'row-test', title: 'Row test', why: 'To see it work', tags: ['row-test'] }]);
+  const { art, rows } = await s.art.list();
+  assert.equal(art.find((p) => p.id === mine[0]).pick, true);
+  assert.deepEqual(rows.find((r) => r.id === 'row-test'), { id: 'row-test', title: 'Row test', why: 'To see it work', pieces: [mine[2], mine[1], mine[0]] });
+  await assert.rejects(s.art.setRows([{ id: 'x', title: 'No content' }]), /what goes in it/);
 });

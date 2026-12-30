@@ -10,8 +10,10 @@ import sharp from 'sharp';
 import { HttpError } from './errors.js';
 import { SIZES, MIN_DPI, sizeOf } from './catalog.js';
 import { inches, MAX_PIXELS } from './photo.js';
+import { rowsOf, checkRows } from './rows.js';
 
 const DAY = 24 * 3600_000;
+const WINDOW = 28; // days of hanging and buying behind the top row
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ART_ID = /^[a-z0-9-]{3,60}$/;
 export const SOURCES = ['words', 'museum', 'ai', 'own'];
@@ -69,36 +71,50 @@ export function checkPiece(piece) {
   if (piece.credit != null && (typeof piece.credit !== 'string' || piece.credit.length > 200)) no('credit is up to 200 letters');
 }
 
-export function createArt({ db, bucket, limits, now = Date.now, FieldValue }) {
+export function createArt({ db, bucket, limits, points = () => ({}), now = Date.now, FieldValue }) {
   const art = db.collection('art');
   const day = (ms = now()) => new Date(ms).toISOString().slice(0, 10);
   const link = (id, file) => `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(`art/${id}/${file}`)}?alt=media`;
   let kept = null; // the list, for five minutes, so a busy hour isn't a thousand database reads
 
-  async function popular() {
-    const scores = new Map();
-    const days = await Promise.all(Array.from({ length: 7 }, (_, i) => db.doc(`taste/${day(now() - i * DAY)}`).get()));
-    for (const d of days) for (const [id, n] of Object.entries(d.get('scores') ?? {})) scores.set(id, (scores.get(id) ?? 0) + n);
-    return scores;
+  /** What happened to each piece lately: a score for the last 7 days, and how often it was hung and sold in the last 28. */
+  async function counted() {
+    const week = new Map(), hung = new Map(), sold = new Map();
+    const days = await db.getAll(...Array.from({ length: WINDOW }, (_, i) => db.doc(`taste/${day(now() - i * DAY)}`)));
+    const into = (map, counts) => { for (const [id, n] of Object.entries(counts ?? {})) map.set(id, (map.get(id) ?? 0) + n); };
+    days.forEach((d, i) => { if (i < 7) into(week, d.get('scores')); into(hung, d.get('hung')); into(sold, d.get('sold')); });
+    return { week, hung, sold };
   }
 
   return {
+    /** Every live piece, newest first, and the rows to browse them in (rows.js). */
     async list() {
-      if (kept && kept.until > now()) return kept.pieces;
-      const [found, scores] = await Promise.all([
-        art.where('status', '==', 'live').orderBy('addedAt', 'desc').limit(LIST_MOST).get(), popular(),
+      if (kept && kept.until > now()) return kept.all;
+      const [found, counts, written] = await Promise.all([
+        art.where('status', '==', 'live').orderBy('addedAt', 'desc').limit(LIST_MOST).get(), counted(), db.doc('shop/rows').get(),
       ]);
       const pieces = found.docs.map((d) => {
         const p = d.data();
         return {
-          id: d.id, title: p.title, genre: p.genre, tags: p.tags, colors: p.colors, credit: p.credit ?? null,
+          id: d.id, title: p.title, genre: p.genre, tags: p.tags, colors: p.colors, credit: p.credit ?? null, pick: p.pick === true,
           landscape: p.landscape, sizes: p.sizes, width: p.view.width, height: p.view.height,
           view: link(d.id, 'view.jpg'), thumb: link(d.id, 'thumb.jpg'),
-          addedAt: p.addedAt.toMillis(), week: scores.get(d.id) ?? 0,
+          addedAt: p.addedAt.toMillis(), week: counts.week.get(d.id) ?? 0,
         };
       });
-      kept = { pieces, until: now() + 5 * 60_000 };
-      return pieces;
+      const all = { art: pieces, rows: rowsOf(pieces, written.get('rows') ?? [], counts, points()) };
+      kept = { all, until: now() + 5 * 60_000 };
+      return all;
+    },
+
+    /**
+     * Counts what was bought, inside the payment's own transaction: only which piece and on which day,
+     * never who or which order. `by` is -1 when an order is refunded.
+     */
+    sold(t, pieces, when = now(), by = 1) {
+      const often = {};
+      for (const id of pieces) often[id] = (often[id] ?? 0) + by;
+      if (pieces.length) t.set(db.doc(`taste/${day(when)}`), { sold: Object.fromEntries(Object.entries(often).map(([id, n]) => [id, FieldValue.increment(n)])), until: new Date(when + 40 * DAY) }, { merge: true });
     },
 
     /** The picture to print for a piece someone is buying. */
@@ -113,13 +129,19 @@ export function createArt({ db, bucket, limits, now = Date.now, FieldValue }) {
       return { title: doc.get('title'), landscape: doc.get('landscape'), bytes };
     },
 
-    /** What one person looked at, in one go: `{opened: [ids], hung: [ids], saved: [ids]}`. For "top this week". */
+    /**
+     * What one person looked at, in one go: `{opened: [ids], hung: [ids], saved: [ids]}`. Kept as one
+     * number for each piece and day. Who it was is not written down, only how often they called today.
+     */
     async liked(uid, body) {
-      const add = {};
+      const add = {}, hung = {};
       for (const what of LIKED) {
         const ids = body?.[what] ?? [];
         if (!Array.isArray(ids) || ids.length > 100) throw new HttpError(400, 'That didn’t arrive in one piece.');
-        for (const id of new Set(ids)) if (typeof id === 'string' && ART_ID.test(id)) add[id] = (add[id] ?? 0) + WEIGHT[what];
+        for (const id of new Set(ids)) if (typeof id === 'string' && ART_ID.test(id)) {
+          add[id] = (add[id] ?? 0) + WEIGHT[what];
+          if (what === 'hung') hung[id] = FieldValue.increment(1);
+        }
       }
       if (Object.keys(add).length === 0) return;
       const mine = db.doc(`usage/${uid}_${day()}`);
@@ -128,7 +150,7 @@ export function createArt({ db, bucket, limits, now = Date.now, FieldValue }) {
         if (used >= limits.liked) throw new HttpError(429, 'Enough for today', { reason: 'limit' });
         t.set(mine, { liked: used + 1, until: new Date(now() + 3 * DAY) }, { merge: true });
         // merge adds to each piece's score and leaves the others alone
-        t.set(db.doc(`taste/${day()}`), { scores: Object.fromEntries(Object.entries(add).map(([id, n]) => [id, FieldValue.increment(n)])), until: new Date(now() + 30 * DAY) }, { merge: true });
+        t.set(db.doc(`taste/${day()}`), { scores: Object.fromEntries(Object.entries(add).map(([id, n]) => [id, FieldValue.increment(n)])), hung, until: new Date(now() + 40 * DAY) }, { merge: true });
       });
     },
 
@@ -169,6 +191,18 @@ export function createArt({ db, bucket, limits, now = Date.now, FieldValue }) {
     async setStatus(id, status) {
       if (!['waiting', 'live', 'off'].includes(status)) throw new Error('Status is waiting, live or off');
       await art.doc(id).update({ status });
+      kept = null;
+    },
+
+    /** Puts a piece in "Our picks", or takes it out. */
+    async setPick(id, pick) {
+      await art.doc(id).update({ pick });
+      kept = null;
+    },
+
+    /** The rows we write ourselves, all at once. */
+    async setRows(rows) {
+      await db.doc('shop/rows').set({ rows: checkRows(rows) });
       kept = null;
     },
 

@@ -83,7 +83,7 @@ export function createApi({ parts, art, verifyUser, verifyApp, requireApp, strip
     }
 
     // The art to look at and hang. Open while ordering is off: looking is free.
-    if (method === 'GET' && path === '/v1/art') return res.status(200).json({ art: await art().list() });
+    if (method === 'GET' && path === '/v1/art') return res.status(200).json(await art().list());
     if (method === 'POST' && path === '/v1/liked') {
       await art().liked(uid, json(req));
       return res.status(200).json({ ok: true });

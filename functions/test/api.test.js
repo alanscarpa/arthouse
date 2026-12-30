@@ -105,6 +105,7 @@ test('art can be looked at while ordering is off, and what people like is counte
   on = true;
   assert.equal(status, 200);
   assert.ok(json.art.some((p) => p.id === id && p.genre === 'funny'));
+  assert.ok(json.rows.every((r) => r.title && r.pieces.length >= 3));
   assert.equal((await call('POST', '/v1/liked', { body: { hung: [id] } })).status, 200);
   assert.equal((await call('POST', '/v1/liked', { body: { hung: 'x' } })).status, 400);
 });

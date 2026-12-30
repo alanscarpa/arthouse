@@ -232,13 +232,15 @@ export function createOrders({ db, bucket, stripe, printer, art, live, prices, u
           const usable = right && to?.address && COUNTRIES.includes(to.address.country);
           t.update(ref, {
             status: usable ? 'paid' : 'problem', paidAt: new Date(now()),
-            ...(usable ? {} : { trouble: right ? 'no address we can ship to' : 'the payment does not match the order' }),
+            ...(usable ? {} : { uncounted: true, trouble: right ? 'no address we can ship to' : 'the payment does not match the order' }),
             stripe: { session: it.id, intent: typeof it.payment_intent === 'string' ? it.payment_intent : null },
             to: to ? { name: to.name ?? '', address: to.address } : null,
             email: it.customer_details?.email ?? null,
             dropAt: FieldValue.delete(),
             photoUntil: new Date(now() + KEEP_PHOTO_DAYS * DAY), addressUntil: new Date(now() + KEEP_ADDRESS_DAYS * DAY),
           });
+          // Test orders never count: "Top sellers" has to be true.
+          if (usable && live) art.sold(t, o.get('items').flatMap((i) => (i.art ? [i.art.id] : [])));
           return usable ? 'send' : 'stuck';
         });
         if (fresh === 'stuck') log.error('paid order needs a person', { alert: 'paid-not-printed', orderId: id });
@@ -264,7 +266,15 @@ export function createOrders({ db, bucket, stripe, printer, art, live, prices, u
 
       if (event.type === 'charge.refunded' && it.refunded === true && typeof it.payment_intent === 'string') {
         const found = await orders.where('stripe.intent', '==', it.payment_intent).limit(1).get();
-        if (!found.empty) { await found.docs[0].ref.update({ status: 'refunded' }); log.info('order refunded', { orderId: found.docs[0].id }); }
+        if (found.empty) return;
+        await db.runTransaction(async (t) => {
+          const o = await t.get(found.docs[0].ref);
+          if (o.get('status') === 'refunded') return;
+          t.update(o.ref, { status: 'refunded' });
+          // An order that never counted as a sale (its payment didn't match) isn't taken off either.
+          if (live && !o.get('uncounted')) art.sold(t, o.get('items').flatMap((i) => (i.art ? [i.art.id] : [])), o.get('paidAt').toMillis(), -1);
+        });
+        log.info('order refunded', { orderId: found.docs[0].id });
       }
     },
 

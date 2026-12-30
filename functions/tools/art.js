@@ -6,6 +6,10 @@
 //   node tools/art.js list waiting       what waits for approval (or: live, off)
 //   node tools/art.js live <id>…         shows them in the app
 //   node tools/art.js off <id>…          takes them out again
+//   node tools/art.js pick <id>…         puts them in "Our picks" (or: unpick)
+//   node tools/art.js rows <file.json>   sets the named rows, in order, replacing the ones before:
+//     [{ "id": "over-the-bed", "title": "Over the bed", "why": "Wide ones and sets", "tags": ["bedroom"] }]
+//     A row takes genres, tags and pieces (IDs, shown first).
 //
 // A folder holds piece.json and print-3x4.jpg, print-4x5.jpg and print-2x3.jpg (or .png), whichever it has:
 //   { "title": "…", "genre": "funny", "tags": ["dorm", "kitchen"], "source": "words", "credit": null }
@@ -13,6 +17,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createArt, checkPiece, sizesFor, SHAPES } from '../art.js';
+import { checkRows } from '../rows.js';
 import sharp from 'sharp';
 
 const [what, ...rest] = process.argv.slice(2);
@@ -54,9 +59,16 @@ try {
   } else if (what === 'live' || what === 'off') {
     const art = await online();
     for (const id of rest) { await art.setStatus(id, what); console.log(id, what); }
+  } else if (what === 'pick' || what === 'unpick') {
+    const art = await online();
+    for (const id of rest) { await art.setPick(id, what === 'pick'); console.log(id, what); }
+  } else if (what === 'rows') {
+    const rows = checkRows(JSON.parse(await readFile(rest[0], 'utf8')));
+    await (await online()).setRows(rows);
+    console.log(`${rows.length} rows set`);
   } else if (what === 'list') {
     console.table(await (await online()).all(rest[0] ?? 'waiting'));
   } else {
-    console.log('check, add, list, live or off. The top of this file says how.');
+    console.log('check, add, list, live, off, pick, unpick or rows. The top of this file says how.');
   }
 } catch (error) { console.error(error.message); process.exitCode = 1; }

@@ -74,6 +74,8 @@ node_modules/
 .env.*
 *.p8
 v2/Arthouse/Info.plist
+v2/Arthouse/Arthouse.entitlements
+v2/Arthouse.xcodeproj/
 firebase-debug.log
 firestore-debug.log
 ui-debug.log

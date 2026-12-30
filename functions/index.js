@@ -19,6 +19,7 @@ import { createArt } from './art.js';
 import { lumaprints, pretend, codesFrom } from './printer.js';
 import { modeOf } from './mode.js';
 import { pricesFrom } from './catalog.js';
+import { pointsFrom } from './rows.js';
 import { log, traced, why } from './log.js';
 
 initializeApp();
@@ -40,12 +41,13 @@ const REQUIRE_APP_CHECK = defineString('REQUIRE_APP_CHECK', { default: 'true' })
 const ORDERS_PER_PERSON = defineInt('ORDERS_PER_PERSON', { default: 10 }); // a day, paid or not
 const ORDERS_PER_DAY = defineInt('ORDERS_PER_DAY', { default: 200 }); // everyone together
 const LIKED_PER_PERSON = defineInt('LIKED_PER_PERSON', { default: 40 }); // a day, each up to 300 pieces
+const TOP_ROW = defineString('TOP_ROW', { default: 'hung=200/8,sold=40/8' }); // when the top row turns into "Most hung" and "Top sellers" (rows.js)
 const PHONE_LOGS_PER_DAY = defineInt('PHONE_LOGS_PER_DAY', { default: 300 }); // debug builds only
 
 const base = () => `https://${REGION}-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/api`;
 
 let art = null; // one for each running copy, so its list is kept between requests
-const getArt = () => (art ??= createArt({ db: getFirestore(), bucket: getStorage().bucket(), FieldValue, limits: { liked: LIKED_PER_PERSON.value() } }));
+const getArt = () => (art ??= createArt({ db: getFirestore(), bucket: getStorage().bucket(), FieldValue, limits: { liked: LIKED_PER_PERSON.value() }, points: () => pointsFrom(TOP_ROW.value()) }));
 
 function parts() {
   const mode = modeOf(SELLING.value(), STRIPE_KEY.value(), PRINTER.value());
