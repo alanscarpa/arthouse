@@ -1,10 +1,11 @@
 rules_version = '2';
 
-// Closed. Photos for an order go through functions/, which counts, measures and cleans them.
+// Closed, but for the pictures of our own art that the app shows. The files we print from stay
+// closed, and photos for an order go through functions/, which counts, measures and cleans them.
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{allPaths=**} {
-      allow read, write: if false;
+    match /art/{id}/{file} {
+      allow get: if file in ['view.jpg', 'thumb.jpg'];
     }
   }
 }

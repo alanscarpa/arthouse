@@ -1,0 +1,10 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "art",
+      "queryScope": "COLLECTION",
+      "fields": [{ "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "addedAt", "order": "DESCENDING" }]
+    }
+  ],
+  "fieldOverrides": []
+}

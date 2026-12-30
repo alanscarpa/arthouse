@@ -28,7 +28,7 @@ const PATTERNS = [
   [/\beyJ[\w-]{5,}\.[\w-]+(\.[\w-]*)?/g, '[token]'],
   [/\b(Bearer|Basic|Key)\s+[\w.:~+/=-]{16,}/gi, '$1 [removed]'],
   [/\b(sk|rk|pk|whsec)_[A-Za-z0-9_]{8,}/g, '[key]'], // Stripe
-  [/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}:[0-9a-f-]{16,}/gi, '[key]'], // Gelato
+  [/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}:[0-9a-f-]{16,}/gi, '[key]'], // print services
   [/\bcs_(test|live)_[A-Za-z0-9]{10,}/g, '[checkout]'],
   [/\bAIza[\w-]{30,}/g, '[key]'],
   [/(https?:\/\/[^\s?"'<>]+)\?[^\s"'<>]*/g, '$1?[removed]'], // signed links carry their key after the ?
@@ -36,7 +36,7 @@ const PATTERNS = [
   [/[\w.+-]{1,64}@[\w-]{1,64}(\.[\w-]{1,64})+/g, '[email]'],
 ];
 // Fields that hold one of those things, whatever it looks like.
-const HIDDEN = /^(token|id_?token|access_?token|refresh_?token|device_?token|anonymous_?token|authorization|cookie|password|secret|api_?key|private_?key|image|photo|picture|raw|email|name|first_?name|last_?name|phone|address|address_?line_?[12]|line[12]|city|post_?code|postal_?code|zip)$/i;
+const HIDDEN = /^(token|id_?token|access_?token|refresh_?token|device_?token|anonymous_?token|authorization|cookie|password|secret|api_?key|private_?key|image|photo|picture|raw|email|name|first_?name|last_?name|phone|address|address_?line_?[12]|line[12]|city|post_?code|postal_?code|zip(_?code)?)$/i;
 
 export function clean(text, max = 500) {
   let out = String(text).slice(0, 20_000);

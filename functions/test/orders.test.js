@@ -1,28 +1,30 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { shop, jpeg, person, refused, db, lines, HOME } from './help.js';
+import { shop, jpeg, person, refused, db, lines, HOME, one } from './help.js';
 import { photoPath, newOrderId, KEEP_PHOTO_DAYS, KEEP_ADDRESS_DAYS } from '../orders.js';
 import { PrintRefused } from '../printer.js';
 
 const DAY = 24 * 3600_000;
-const WANT = { size: '12x16', frame: 'black', landscape: false };
+const WANT = one();
 
 test('from the first tap to the front door', async () => {
   const s = shop();
   const ann = person();
-  const { id, session } = await s.toCheckout(ann, { size: '18x24', frame: 'wood', landscape: true });
+  const { id, session } = await s.toCheckout(ann, one({ size: '18x24', frame: 'oak', landscape: true }));
   assert.equal(await s.status(id), 'checkout');
   const body = s.asked[0];
   assert.equal(body.line_items[0].price_data.unit_amount, 3000);
   assert.deepEqual(body.shipping_address_collection.allowed_countries, ['US']);
-  assert.match(body.line_items[0].price_data.product_data.name, /18 x 24 in, natural wood/);
+  assert.match(body.line_items[0].price_data.product_data.name, /^Your photo: 18 x 24 in framed print, oak$/);
   assert.deepEqual(await s.orders.list(ann), [], 'not shown before it is paid');
 
   await s.orders.stripeEvent(s.paidEvent(id, session));
   assert.equal(await s.status(id), 'printing');
   assert.equal(s.sent.length, 1);
-  assert.equal(s.sent[0].code, 'framed_poster_mounted_premium_450x600-mm-18x24-inch_natural-wood_wood_w20xt20-mm_plexiglass_450x600-mm-18x24-inch_200-gsm-80lb-coated-silk_4-0_hor');
+  const { photoUrl, ...item } = s.sent[0].items[0];
+  assert.deepEqual(item, { kind: 'framed', size: '18x24', frame: 'oak', landscape: true });
+  assert.match(photoUrl, new RegExp(id));
 
   await s.orders.printed(id, { status: 'shipped', said: 'shipped', tracking: 'https://track.test/1' }, `g-${id}`);
   await s.orders.printed(id, { status: 'printing', said: 'printed', tracking: null }, `g-${id}`); // late news
@@ -39,7 +41,7 @@ test('the printed file has no location or other hidden data', async () => {
   const before = await jpeg(1200, 1600);
   assert.ok((await sharp(before).metadata()).exif, 'the test photo has some');
   const { id } = await s.orders.create(ann, WANT);
-  await s.orders.photo(ann, id, before);
+  await s.orders.photo(ann, id, 0, before);
   const kept = s.files.get(photoPath(id));
   assert.equal((await sharp(kept).metadata()).exif, undefined);
   assert.ok(!kept.includes('SECRET-EXIF'));
@@ -47,7 +49,7 @@ test('the printed file has no location or other hidden data', async () => {
 
 test('the price comes from the server, whatever the phone says', async () => {
   const s = shop();
-  const order = await s.orders.create(person(), { ...WANT, price: 1, live: true, status: 'paid' });
+  const order = await s.orders.create(person(), { ...one({ price: 1 }), price: 1, live: true, status: 'paid' });
   assert.equal(order.price, 2000);
   assert.equal(order.status, 'new');
   assert.equal(order.test, true);
@@ -55,7 +57,8 @@ test('the price comes from the server, whatever the phone says', async () => {
 
 test('what is asked for is checked', async () => {
   const s = shop();
-  for (const bad of [null, {}, { ...WANT, size: '99x99' }, { ...WANT, size: '__proto__' }, { ...WANT, size: '11x14' }, { ...WANT, frame: 'gold' }, { ...WANT, landscape: 'yes' }]) {
+  const bad_ = [{ size: '99x99' }, { size: '__proto__' }, { size: '11x14' }, { frame: 'gold' }, { frame: null }, { kind: 'mug' }, { kind: 'constructor' }, { kind: 'poster' }, { landscape: 'yes' }, { art: 5 }, { art: '' }].map(one);
+  for (const bad of [null, {}, { items: [] }, { items: [null] }, { items: 'x' }, { items: Array(7).fill(WANT.items[0]) }, ...bad_]) {
     await assert.rejects(s.orders.create(person(), bad), refused(400));
   }
 });
@@ -65,7 +68,7 @@ test("nobody can see, change or pay someone else's order", async () => {
   const ann = person(); const bea = person();
   const { id } = await s.orders.create(ann, WANT);
   await assert.rejects(s.orders.one(bea, id), refused(404));
-  await assert.rejects(s.orders.photo(bea, id, await jpeg(1200, 1600)), refused(404));
+  await assert.rejects(s.orders.photo(bea, id, 0, await jpeg(1200, 1600)), refused(404));
   await assert.rejects(s.orders.checkout(bea, id), refused(404));
   for (const odd of ['', '../x', 'a/b', 'ABCDEFGHJ0', undefined]) await assert.rejects(s.orders.one(ann, odd), refused(404));
   await s.toPaid(ann);
@@ -75,12 +78,12 @@ test("nobody can see, change or pay someone else's order", async () => {
 test('photos that would print badly, or are not photos, are refused', async () => {
   const s = shop();
   const ann = person();
-  const make = async (size) => (await s.orders.create(ann, { ...WANT, size })).id;
-  await assert.rejects(s.orders.photo(ann, await make('24x36'), await jpeg(1200, 1800)), refused(422, 'small'));
-  await assert.rejects(s.orders.photo(ann, await make('12x16'), await jpeg(1600, 1200)), refused(422, 'shape'));
-  await assert.rejects(s.orders.photo(ann, await make('12x16'), Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), refused(415));
-  await assert.rejects(s.orders.photo(ann, await make('12x16'), Buffer.from([0xff, 0xd8, 1, 2, 3])), refused(415));
-  await assert.rejects(s.orders.photo(ann, await make('12x16'), Buffer.alloc(0)), refused(400));
+  const make = async (size) => (await s.orders.create(ann, one({ size }))).id;
+  await assert.rejects(s.orders.photo(ann, await make('24x36'), 0, await jpeg(1200, 1800)), refused(422, 'small'));
+  await assert.rejects(s.orders.photo(ann, await make('12x16'), 0, await jpeg(1600, 1200)), refused(422, 'shape'));
+  await assert.rejects(s.orders.photo(ann, await make('12x16'), 0, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), refused(415));
+  await assert.rejects(s.orders.photo(ann, await make('12x16'), 0, Buffer.from([0xff, 0xd8, 1, 2, 3])), refused(415));
+  await assert.rejects(s.orders.photo(ann, await make('12x16'), 0, Buffer.alloc(0)), refused(400));
   assert.equal(s.files.size, 0);
 });
 
@@ -89,8 +92,8 @@ test('a photo can be sent three times, then no more', async () => {
   const ann = person();
   const { id } = await s.orders.create(ann, WANT);
   const photo = await jpeg(1200, 1600);
-  for (let i = 0; i < 3; i += 1) await s.orders.photo(ann, id, photo);
-  await assert.rejects(s.orders.photo(ann, id, photo), refused(429));
+  for (let i = 0; i < 3; i += 1) await s.orders.photo(ann, id, 0, photo);
+  await assert.rejects(s.orders.photo(ann, id, 0, photo), refused(429));
 });
 
 test('no payment page without a photo, and no new photo once it is open', async () => {
@@ -99,14 +102,14 @@ test('no payment page without a photo, and no new photo once it is open', async 
   const { id } = await s.orders.create(ann, WANT);
   await assert.rejects(s.orders.checkout(ann, id), refused(409));
   const open = await s.toCheckout(ann);
-  await assert.rejects(s.orders.photo(ann, open.id, await jpeg(1200, 1600)), refused(409));
+  await assert.rejects(s.orders.photo(ann, open.id, 0, await jpeg(1200, 1600)), refused(409));
 });
 
 test('two taps on buy open one and the same payment page', async () => {
   const s = shop();
   const ann = person();
   const { id } = await s.orders.create(ann, WANT);
-  await s.orders.photo(ann, id, await jpeg(1200, 1600));
+  await s.orders.photo(ann, id, 0, await jpeg(1200, 1600));
   const [a, b] = await Promise.all([s.orders.checkout(ann, id), s.orders.checkout(ann, id)]);
   assert.equal(a.url, b.url);
   assert.equal((await s.orders.checkout(ann, id)).url, a.url);
@@ -181,7 +184,7 @@ test('printer down: tried again later, looked up first, never sent twice', async
 });
 
 test('printer refuses, or stays away too long: a person is called', async () => {
-  const no = shop({ printer: { create: async () => { throw new PrintRefused('no', 'Gelato 400: bad state'); } } });
+  const no = shop({ printer: { create: async () => { throw new PrintRefused('no', 'Lumaprints 400: bad state'); } } });
   const a = await no.toPaid(person());
   assert.equal(await no.status(a.id), 'problem');
   const down = shop({ printer: { create: async () => { throw new Error('down'); } } });
@@ -206,12 +209,12 @@ test('never paid: order and photo go', async () => {
 });
 
 test('photo gone after 30 days, address after 180, unless a person still has to look', async () => {
-  const s = shop({ printer: { get: async () => ({ status: 'delivered', said: 'delivered', tracking: null }) } });
+  const s = shop({ printer: { get: async () => ({ status: 'shipped', said: 'Shipped', tracking: null }) } });
   const { id } = await s.toPaid(person());
   const stuck = shop({ printer: { create: async () => { throw new PrintRefused('no', ''); } } });
   const bad = await stuck.toPaid(person());
   await s.orders.sweep();
-  assert.equal(await s.status(id), 'delivered');
+  assert.equal(await s.status(id), 'shipped');
   s.wait((KEEP_PHOTO_DAYS - 1) * DAY); await s.orders.sweep();
   assert.equal(s.files.size, 1);
   s.wait(2 * DAY); await s.orders.sweep();
@@ -233,7 +236,7 @@ test('a refund in Stripe shows in the app', async () => {
 
 test('names, addresses, emails, photos and signed links stay out of the log', async () => {
   lines.length = 0;
-  const s = shop({ printer: { create: async () => { throw new PrintRefused('no', 'Gelato 400: {"email":"secret.buyer@example.com"} https://files.test/a?sig=SECRET-SIGNATURE'); } } });
+  const s = shop({ printer: { create: async () => { throw new PrintRefused('no', 'Lumaprints 400: {"email":"secret.buyer@example.com"} https://files.test/a?sig=SECRET-SIGNATURE'); } } });
   await s.toPaid(person());
   const all = lines.join('\n');
   assert.ok(all.includes('paid-not-printed'));
@@ -244,4 +247,54 @@ test('order numbers are easy to read out and hard to guess', () => {
   const many = new Set(Array.from({ length: 2000 }, newOrderId));
   assert.equal(many.size, 2000);
   for (const id of many) assert.match(id, /^[A-HJKMNP-Z2-9]{10}$/);
+});
+
+const SET = { items: ['12x16', '12x16', '18x24'].map((size) => ({ kind: 'poster', size })) };
+
+test('three posters in one order: one price with the lower price for the smaller ones, one parcel', async () => {
+  const s = shop();
+  const [a, b] = [await s.piece({ title: 'Nope' }), await s.piece({ title: 'Bruh' })];
+  const want = { items: [{ ...SET.items[0], art: a }, { ...SET.items[1], art: b }, { ...SET.items[2], landscape: false }] };
+  const ann = person();
+  const made = await s.orders.create(ann, want);
+  assert.equal(made.price, 2500 + 900 + 900);
+  assert.equal(made.status, 'new', 'one photo is still missing');
+  await assert.rejects(s.orders.checkout(ann, made.id), refused(409));
+  await assert.rejects(s.orders.photo(ann, made.id, 0, await jpeg(1200, 1600)), refused(404), 'art can not be swapped for something else');
+  await assert.rejects(s.orders.photo(ann, made.id, 5, await jpeg(1200, 1600)), refused(404));
+  const { id, session } = await s.toCheckout(ann, want);
+  const names = s.asked[0].line_items.map((l) => [l.price_data.product_data.name, l.price_data.unit_amount]);
+  assert.deepEqual(names, [['“Nope”: 12 x 16 in poster', 900], ['“Bruh”: 12 x 16 in poster', 900], ['Your photo: 18 x 24 in poster', 2500]]);
+  assert.ok(s.asked[0].custom_text, 'the rights line is there for the photo');
+  await s.orders.stripeEvent(s.paidEvent(id, session));
+  assert.equal(await s.status(id), 'printing');
+  assert.equal(s.sent.length, 1);
+  assert.equal(new Set(s.sent[0].items.map((i) => i.photoUrl)).size, 3);
+});
+
+test('a piece of art needs no upload and no rights line, and stays with its order', async () => {
+  const s = shop();
+  const art = await s.piece();
+  const { id } = await s.toCheckout(person(), { items: [{ kind: 'poster', size: '12x16', art }] });
+  assert.equal(s.asked[0].custom_text, undefined);
+  await s.art.setStatus(art, 'off');
+  assert.ok(s.files.has(photoPath(id, 0)));
+  const count = s.files.size;
+  await assert.rejects(s.orders.create(person(), { items: [{ kind: 'poster', size: '12x16', art }] }), refused(404));
+  await assert.rejects(s.orders.create(person(), { items: [{ kind: 'poster', size: '12x16', art: '../orders' }] }), refused(404));
+  const other = await s.piece();
+  await assert.rejects(s.orders.create(person(), { items: [{ kind: 'poster', size: '12x16', art: other }, { kind: 'framed', size: '24x36', frame: 'oak', art: other }] }), refused(400));
+  assert.equal(s.files.size, count + 3, 'the half-made order left nothing behind');
+});
+
+test("our own card not charged: a person is told, the customer's order goes on", async () => {
+  const s = shop({ printer: { get: async () => ({ status: 'printing', said: 'Pending Payment', tracking: null, unpaid: true }) } });
+  const { id } = await s.toPaid(person());
+  lines.length = 0;
+  await s.orders.sweep();
+  assert.ok(!lines.some((l) => l.includes('our card') && l.includes(id)), 'not in the first hours');
+  s.wait(7 * 3600_000);
+  await s.orders.sweep();
+  assert.ok(lines.some((l) => l.includes('our card') && l.includes(id)));
+  assert.equal(await s.status(id), 'printing');
 });

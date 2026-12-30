@@ -1,11 +1,11 @@
 // An order, from the first tap to the front door.
 //
-//   new       made, waiting for the photo
-//   photo     the photo is here and good enough
+//   new       made, still waiting for one or more photos
+//   photo     every picture to print is here and good enough. Art gets here by itself.
 //   checkout  the payment page is open
 //   paid      money is in, the printer doesn't have it yet
 //   printing  the printer has it
-//   shipped, delivered
+//   shipped   the last we hear: the printer doesn't tell us when it arrives
 //   problem   paid, but it needs a person. Logged as an error, which emails Alan.
 //   expired   never paid. The photo is deleted.
 //   refunded
@@ -16,19 +16,22 @@
 import { randomBytes } from 'node:crypto';
 import { HttpError } from './errors.js';
 import { log, why } from './log.js';
-import { sizeOf, frameOf, productCode, title, CURRENCY, COUNTRIES } from './catalog.js';
+import { sizeOf, kindOf, productOf, pricesOf, title, CURRENCY, COUNTRIES } from './catalog.js';
 import { printFile } from './photo.js';
+import { ART_SLACK } from './art.js';
 import { PrintRefused } from './printer.js';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 export const KEEP_PHOTO_DAYS = 30;
 export const KEEP_ADDRESS_DAYS = 180;
-const MOST_UPLOADS = 3;
+export const MOST_ITEMS = 6;
+const MOST_UPLOADS = 3; // for each item
 const MOST_SENDS = 6;
 const SEND_LOCK = 10 * 60_000;
 const CHECKOUT_LASTS = 60 * 60; // seconds; Stripe takes 30 minutes to 24 hours
-const PUBLIC = new Set(['paid', 'printing', 'shipped', 'delivered', 'problem', 'refunded']);
+const PUBLIC = new Set(['paid', 'printing', 'shipped', 'problem', 'refunded']);
+const CARD_TROUBLE_AFTER = 6 * HOUR; // the printer still waits for our own card to be charged
 
 export const newOrderId = () => {
   const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0, O, 1, I or L: people read these aloud
@@ -38,9 +41,9 @@ export const newOrderId = () => {
   return id;
 };
 const ORDER_ID = /^[A-HJKMNP-Z2-9]{10}$/;
-export const photoPath = (id) => `orders/${id}/print.jpg`;
+export const photoPath = (id, n = 0) => `orders/${id}/print-${n}.jpg`;
 
-export function createOrders({ db, bucket, stripe, printer, live, prices, urls, tax = false, limits, now = Date.now, FieldValue }) {
+export function createOrders({ db, bucket, stripe, printer, art, live, prices, urls, tax = false, limits, now = Date.now, FieldValue }) {
   const orders = db.collection('orders');
   const day = () => new Date(now()).toISOString().slice(0, 10);
 
@@ -76,51 +79,85 @@ export function createOrders({ db, bucket, stripe, printer, live, prices, urls, 
   function shown(doc) {
     const o = doc.data();
     return {
-      id: doc.id, status: o.status, size: o.size, frame: o.frame, landscape: o.landscape, price: o.price, currency: CURRENCY,
-      test: !o.live, dpi: o.photo?.dpi ?? null, tracking: o.print?.tracking ?? null, paidAt: o.paidAt?.toMillis?.() ?? null,
+      id: doc.id, status: o.status, price: o.price, currency: CURRENCY, test: !o.live,
+      items: o.items.map(({ kind, size, frame, landscape, price, art: piece, photo }) => ({ kind, size, frame, landscape, price, art: piece, dpi: photo?.dpi ?? null })),
+      tracking: o.print?.tracking ?? null, paidAt: o.paidAt?.toMillis?.() ?? null,
     };
   }
 
-  async function dropPhoto(id) {
-    await bucket.file(photoPath(id)).delete({ ignoreNotFound: true });
+  const dropPhotos = (id) => Promise.all(Array.from({ length: MOST_ITEMS }, (_, n) => bucket.file(photoPath(id, n)).delete({ ignoreNotFound: true })));
+
+  /** Makes the file to print and keeps it with the order. */
+  async function keep(id, n, item, bytes, options) {
+    const file = await printFile(bytes, sizeOf(item.size), item.landscape, options);
+    await bucket.file(photoPath(id, n)).save(file.bytes, { resumable: false, contentType: 'image/jpeg', metadata: { cacheControl: 'private, no-store' } });
+    return { width: file.width, height: file.height, dpi: file.dpi };
+  }
+
+  /** One thing someone wants: `{kind, size, frame}` with `art`, the ID of a piece, or `landscape` for their own photo. */
+  function wanted(want) {
+    const product = productOf(want);
+    const own = want?.art == null;
+    if (!product || (own ? typeof want.landscape !== 'boolean' : typeof want.art !== 'string' || want.art === '')) throw new HttpError(400, 'Pick a size and a frame.');
+    if (!prices.has(`${product.kind}:${product.size}`) || !printer.makes(product)) throw new HttpError(400, 'We don’t sell that size right now.');
+    return { ...product, artId: own ? null : want.art, landscape: own ? want.landscape : null };
   }
 
   return {
     async create(uid, body, tapId) {
-      const size = sizeOf(body?.size);
-      const frame = frameOf(body?.frame);
-      if (!size || !frame || typeof body.landscape !== 'boolean') throw new HttpError(400, 'Pick a size and a frame.');
-      const price = prices.get(size.id);
-      if (!price) throw new HttpError(400, 'We don’t sell that size right now.');
+      if (!Array.isArray(body?.items) || body.items.length === 0) throw new HttpError(400, 'Pick a size and a frame.');
+      if (body.items.length > MOST_ITEMS) throw new HttpError(400, `One order takes up to ${MOST_ITEMS} prints.`);
+      const wants = body.items.map(wanted);
+      const each = pricesOf(wants, prices);
       await count(uid, 'orders');
       const id = newOrderId();
+      const items = [];
+      try {
+        for (const [n, { artId, ...want }] of wants.entries()) {
+          const item = { ...want, price: each[n], art: null, photo: null };
+          if (artId) {
+            // A copy of its own, so taking the piece out of the app later doesn't touch this order.
+            const piece = await art.toPrint(artId, item.size);
+            item.landscape = piece.landscape;
+            item.art = { id: artId, title: piece.title };
+            item.photo = await keep(id, n, item, piece.bytes, { slack: ART_SLACK });
+          }
+          items.push(item);
+        }
+      } catch (error) {
+        await dropPhotos(id).catch(() => {}); // there is no order yet that would clean them up later
+        throw error;
+      }
       await orders.doc(id).create({
-        uid, status: 'new', live, size: size.id, frame: frame.id, landscape: body.landscape, price,
+        uid, status: items.every((i) => i.photo) ? 'photo' : 'new', live, items, price: each.reduce((a, b) => a + b, 0),
         uploads: 0, sends: 0, tapId: tapId ?? null, createdAt: new Date(now()),
-        dropAt: new Date(now() + DAY), // unpaid by then: gone, photo too
+        dropAt: new Date(now() + DAY), // unpaid by then: gone, photos too
       });
-      log.info('order made', { orderId: id, size: size.id, frame: frame.id, live });
+      log.info('order made', { orderId: id, items: items.map((i) => `${i.kind} ${i.size}${i.art ? ` ${i.art.id}` : ''}`), live });
       return shown(await orders.doc(id).get());
     },
 
-    async photo(uid, id, bytes) {
+    /** Someone's own photo for item `n`, counted from 0. */
+    async photo(uid, id, n, bytes) {
       const doc = await owned(uid, id);
+      const item = doc.get('items')[n];
+      if (!item || item.art) throw new HttpError(404, 'We can’t find that order.');
+      const open = (o) => { if (!['new', 'photo'].includes(o.get('status'))) throw new HttpError(409, 'This order can’t be changed any more.'); };
       // Counted before the work, and only while the order is still open.
       await db.runTransaction(async (t) => {
         const o = await t.get(doc.ref);
-        if (!['new', 'photo'].includes(o.get('status'))) throw new HttpError(409, 'This order can’t be changed any more.');
-        if (o.get('uploads') >= MOST_UPLOADS) throw new HttpError(429, 'That photo was sent too many times. Start again.', { reason: 'limit' });
+        open(o);
+        if (o.get('uploads') >= MOST_UPLOADS * o.get('items').length) throw new HttpError(429, 'That photo was sent too many times. Start again.', { reason: 'limit' });
         t.update(doc.ref, { uploads: o.get('uploads') + 1 });
       });
-      const file = await printFile(bytes, sizeOf(doc.get('size')), doc.get('landscape'));
-      await bucket.file(photoPath(id)).save(file.bytes, { resumable: false, contentType: 'image/jpeg', metadata: { cacheControl: 'private, no-store' } });
-      const photo = { width: file.width, height: file.height, dpi: file.dpi };
+      const photo = await keep(id, n, item, bytes);
       await db.runTransaction(async (t) => {
         const o = await t.get(doc.ref);
-        if (!['new', 'photo'].includes(o.get('status'))) throw new HttpError(409, 'This order can’t be changed any more.');
-        t.update(doc.ref, { status: 'photo', photo });
+        open(o);
+        const items = o.get('items').map((i, at) => (at === n ? { ...i, photo } : i));
+        t.update(doc.ref, { items, status: items.every((i) => i.photo) ? 'photo' : 'new' });
       });
-      log.info('photo kept', { orderId: id, ...photo, sizeKB: Math.round(file.bytes.length / 1024) });
+      log.info('photo kept', { orderId: id, item: n, ...photo });
       return shown(await doc.ref.get());
     },
 
@@ -135,22 +172,21 @@ export function createOrders({ db, bucket, stripe, printer, live, prices, urls, 
         throw new HttpError(409, 'This order can’t be paid any more. Start again.');
       }
       if (o.status !== 'photo') throw new HttpError(409, o.status === 'new' ? 'The photo is still missing.' : 'This order can’t be paid any more. Start again.');
-      const size = sizeOf(o.size);
       const session = await stripe.checkout.sessions.create({
         mode: 'payment',
         origin_context: 'mobile_app',
         allowed_payment_method_types: ['card', 'link'], // card brings Apple Pay. Nothing that settles days later.
-        line_items: [{
+        line_items: o.items.map((item) => ({
           quantity: 1,
           price_data: {
-            currency: CURRENCY, unit_amount: o.price,
+            currency: CURRENCY, unit_amount: item.price,
             ...(tax ? { tax_behavior: 'exclusive' } : {}),
-            product_data: { name: title(size, frameOf(o.frame)), description: 'Printed, framed and shipped to you. Arrives ready to hang.' },
+            product_data: { name: title(item, item.art?.title), description: `${kindOf(item.kind).about} Shipping included.` },
           },
-        }],
+        })),
         ...(tax ? { automatic_tax: { enabled: true } } : {}),
         shipping_address_collection: { allowed_countries: COUNTRIES },
-        custom_text: { submit: { message: 'By ordering you confirm you have the right to print this picture.' } },
+        ...(o.items.every((i) => i.art) ? {} : { custom_text: { submit: { message: 'By ordering you confirm you have the right to print this picture.' } } }),
         client_reference_id: id,
         metadata: { orderId: id },
         payment_intent_data: { metadata: { orderId: id }, description: `Arthouse order ${id}` },
@@ -222,7 +258,7 @@ export function createOrders({ db, bucket, stripe, printer, live, prices, urls, 
           t.update(o.ref, { status: 'expired', dropAt: FieldValue.delete() });
           return true;
         });
-        if (gone) { await dropPhoto(id); log.info('never paid, photo deleted', { orderId: id }); }
+        if (gone) { await dropPhotos(id); log.info('never paid, photo deleted', { orderId: id }); }
         return;
       }
 
@@ -251,10 +287,10 @@ export function createOrders({ db, bucket, stripe, printer, live, prices, urls, 
       try {
         const already = o.sends > 1 ? await printer.find(id) : null;
         const printId = already ?? await printer.create({
-          id, uid: o.uid, code: productCode(sizeOf(o.size), frameOf(o.frame), o.landscape), photoUrl: await urls.photo(photoPath(id)),
-          name: o.to.name, address: o.to.address, email: o.email,
+          id, name: o.to.name, address: o.to.address,
+          items: await Promise.all(o.items.map(async ({ kind, size, frame, landscape }, n) => ({ kind, size, frame, landscape, photoUrl: await urls.photo(photoPath(id, n)) }))),
         });
-        await ref.update({ status: 'printing', print: { id: printId, by: printer.name, tracking: null }, sendingAt: FieldValue.delete() });
+        await ref.update({ status: 'printing', print: { id: printId, by: printer.name, tracking: null, at: new Date(now()) }, sendingAt: FieldValue.delete() });
         log.info('sent to the printer', { orderId: id, by: printer.name, printId, live, already: Boolean(already) });
       } catch (error) {
         if (error instanceof PrintRefused) return stuck('the printer refused it', error);
@@ -268,7 +304,7 @@ export function createOrders({ db, bucket, stripe, printer, live, prices, urls, 
     async printed(id, update, printId = null) {
       if (typeof id !== 'string' || !ORDER_ID.test(id) || !update.status) return;
       const ref = orders.doc(id);
-      const steps = ['printing', 'shipped', 'delivered'];
+      const steps = ['printing', 'shipped'];
       const became = await db.runTransaction(async (t) => {
         const o = await t.get(ref);
         const was = o.get('status');
@@ -295,21 +331,26 @@ export function createOrders({ db, bucket, stripe, printer, live, prices, urls, 
         }
       };
       await each(orders.where('status', '==', 'paid'), (d) => this.send(d.id));
-      for (const status of ['printing', 'shipped']) {
-        await each(orders.where('status', '==', status).where('live', '==', live), async (d) => {
-          if (d.get('print').by === printer.name) await this.printed(d.id, await printer.get(d.get('print').id), d.get('print').id);
-        });
-      }
+      await each(orders.where('status', '==', 'printing').where('live', '==', live), async (d) => {
+        const print = d.get('print');
+        if (print.by !== printer.name) return;
+        const update = await printer.get(print.id);
+        // The customer has paid us, but the printer couldn't charge our card, so nothing is being made.
+        if (update.unpaid && now() - print.at.toMillis() > CARD_TROUBLE_AFTER) {
+          log.error('the printer is waiting for our card', { alert: 'paid-not-printed', orderId: d.id });
+        }
+        await this.printed(d.id, update, print.id);
+      });
       const today = new Date(now());
       await each(orders.where('dropAt', '<', today), async (d) => {
-        await dropPhoto(d.id);
+        await dropPhotos(d.id);
         await d.ref.update({ status: 'expired', dropAt: FieldValue.delete() });
       });
       // An order that still needs a person keeps its photo and address until it is sorted out.
       const open = (d) => ['paid', 'problem'].includes(d.get('status'));
       await each(orders.where('photoUntil', '<', today), async (d) => {
         if (open(d)) return d.ref.update({ photoUntil: new Date(now() + 7 * DAY) });
-        await dropPhoto(d.id);
+        await dropPhotos(d.id);
         return d.ref.update({ photoUntil: FieldValue.delete() });
       });
       await each(orders.where('addressUntil', '<', today), async (d) => {

@@ -1,14 +1,13 @@
-// The addresses the phone, Stripe and Gelato call. No Firebase in here, so tests can call it as is.
+// The addresses the phone and Stripe call. No Firebase in here, so tests can call it as is.
 
 import { HttpError } from './errors.js';
 import { publicCatalog } from './catalog.js';
-import { signedByGelato, readUpdate } from './printer.js';
 import { MAX_BYTES } from './photo.js';
 import { logFailure, note, tapIdOf, TAP_HEADER } from './log.js';
 import { phoneLogRoute, PHONE_LOG_PATH } from './phonelog.js';
 
 const MAX_JSON = 256 * 1024;
-const ORDER = /^\/v1\/orders\/([^/]{1,20})(\/photo|\/checkout)?$/;
+const ORDER = /^\/v1\/orders\/([^/]{1,20})(?:\/(checkout)|\/photo\/([0-5]))?$/;
 
 const page = (title, words) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <style>body{font:17px/1.5 -apple-system,system-ui,sans-serif;margin:0;min-height:90vh;display:grid;place-content:center;text-align:center;padding:24px;color:#1c1c1e;background:#fff}h1{font-size:26px;margin:0 0 8px}p{margin:0;color:#555}
@@ -18,7 +17,7 @@ const PAGES = {
   '/back': page('Nothing was charged', 'Close this page to go back to Arthouse.'),
 };
 
-export function createApi({ parts, verifyUser, verifyApp, requireApp, stripeSecret, gelatoSecret, countPhoneLog }) {
+export function createApi({ parts, art, verifyUser, verifyApp, requireApp, stripeSecret, countPhoneLog }) {
   async function person(req) {
     if (requireApp()) {
       const token = req.get('X-Firebase-AppCheck');
@@ -67,14 +66,6 @@ export function createApi({ parts, verifyUser, verifyApp, requireApp, stripeSecr
       return res.status(200).json({ ok: true });
     }
 
-    if (method === 'POST' && path === '/hooks/gelato') {
-      const { orders } = shop();
-      if (!signedByGelato(req.rawBody, req.get('X-Gelato-Signature'), gelatoSecret())) throw new HttpError(401, 'Not signed by Gelato', { reason: 'bad-signature' });
-      const body = json(req);
-      if (body.event === 'order_status_updated') await orders.printed(body.orderReferenceId, readUpdate(body), body.orderId);
-      return res.status(200).json({ ok: true });
-    }
-
     const uid = await person(req);
 
     if (method === 'POST' && path === PHONE_LOG_PATH) {
@@ -91,19 +82,26 @@ export function createApi({ parts, verifyUser, verifyApp, requireApp, stripeSecr
       return res.status(200).json({ buying, test: buying && !mode.live, ...publicCatalog(prices ?? new Map()) });
     }
 
+    // The art to look at and hang. Open while ordering is off: looking is free.
+    if (method === 'GET' && path === '/v1/art') return res.status(200).json({ art: await art().list() });
+    if (method === 'POST' && path === '/v1/liked') {
+      await art().liked(uid, json(req));
+      return res.status(200).json({ ok: true });
+    }
+
     const { orders } = shop();
     if (path === '/v1/orders') {
       if (method === 'GET') return res.status(200).json({ orders: await orders.list(uid) });
       if (method === 'POST') return res.status(201).json(await orders.create(uid, json(req), tapIdOf(req.get(TAP_HEADER))));
     }
-    const [, id, step] = ORDER.exec(path) ?? [];
+    const [, id, step, item] = ORDER.exec(path) ?? [];
     if (id) {
       note({ orderId: id.slice(0, 20) });
-      if (method === 'GET' && !step) return res.status(200).json(await orders.one(uid, id));
-      if (method === 'POST' && step === '/checkout') return res.status(200).json(await orders.checkout(uid, id));
-      if (method === 'PUT' && step === '/photo') {
+      if (method === 'GET' && !step && !item) return res.status(200).json(await orders.one(uid, id));
+      if (method === 'POST' && step === 'checkout') return res.status(200).json(await orders.checkout(uid, id));
+      if (method === 'PUT' && item) {
         if (Number(req.get('Content-Length') ?? 0) > MAX_BYTES || (req.rawBody?.length ?? 0) > MAX_BYTES) throw new HttpError(413, 'That photo is too big to send.');
-        return res.status(200).json(await orders.photo(uid, id, req.rawBody));
+        return res.status(200).json(await orders.photo(uid, id, Number(item), req.rawBody));
       }
     }
     throw new HttpError(404, 'There is nothing here.');
