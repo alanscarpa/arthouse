@@ -27,7 +27,7 @@ enum Look {
     static let blue = pair(0x2F5BFF, 0x2F5BFF)
     static let line = pair(0x21E06B, 0x21E06B)
     /// Behind the poster on the cards on top of the shop.
-    static let cards = [pair(0x7A4BE0, 0x7A4BE0), orange, pair(0xFFD84A, 0xFFD84A), blue]
+    static let cards = [pair(0x7A4BE0, 0x7A4BE0), blue, orange]
     static let ranks = [orange, blue, green, pair(0xFF9A3D, 0xFF9A3D), pair(0x7A4BE0, 0x9B75F0)]
 
     /// Behind and on a genre's tab.

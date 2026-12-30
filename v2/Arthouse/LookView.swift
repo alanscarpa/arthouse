@@ -36,20 +36,19 @@ struct LookCards: View {
             return []
             #endif
         }
-        let mine = studio.kept.first
         let free = studio.left ?? menu.free ?? 0
-        var out: [Face] = []
-        if let mine {
-            out.append(Face(id: mine.id, before: mine.before, after: mine.after, name: mine.name, headline: "You made this.", line: "See it on the wall again", button: "See it", kept: mine))
-        }
-        for card in menu.cards where card.look != mine?.look {
+        var cards = menu.cards.map { card -> Face in
             let name = menu.looks.first { $0.id == card.look }?.name ?? ""
-            out.append(Face(id: card.id, before: card.before, after: card.after, name: name, headline: card.headline, line: free > 0 ? "Your photo as art, \(free) free" : "Your photo as art", button: card.button, beforeFocus: card.beforeFocus, look: card.look))
+            return Face(id: card.id, before: card.before, after: card.after, name: name, headline: card.headline, line: free > 0 ? "Your photo as art, \(free) free" : "Your photo as art", button: card.button, beforeFocus: card.beforeFocus, look: card.look)
         }
         #if DEBUG
-        if menu.cards.isEmpty { out += Face.samples.filter { $0.look != mine?.look } } // until the server has its own
+        if cards.isEmpty { cards = Face.samples } // until the server has its own
         #endif
-        return Array(out.prefix(4))
+        // Their own takes the first one's place, so the others stay where they are.
+        if let mine = studio.kept.first {
+            cards = [Face(id: mine.id, before: mine.before, after: mine.after, name: mine.name, headline: "You made this.", line: "See it on the wall again", button: "See it", kept: mine)] + cards.dropFirst()
+        }
+        return Array(cards.prefix(3))
     }
 
     var body: some View {
@@ -99,9 +98,8 @@ extension LookCards.Face {
         }
         return [
             one("dog", "royal", "Royal portrait", "Always knew it."),
-            one("cat", "monster", "Monster movie", "Big cat energy."),
-            one("dog", "fight", "Fight night", "Round one."),
             one("couple", "anime", "Anime hero", "Main characters.", LookFocus(x: 0.55, y: 0.5, wide: 0.85)),
+            one("cat", "monster", "Monster movie", "Big cat energy."),
         ].compactMap { $0 }
     }
 }
