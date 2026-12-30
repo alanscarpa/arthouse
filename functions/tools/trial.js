@@ -4,8 +4,9 @@
 //       Puts the trial together in .looks-trial/ (never committed). The folder holds menu.json, the .jpg samples it names, and
 //       trial.json: mostCents and prices, and if wanted `models` (image, more, kids, kidsMore, check, second, young) and
 //       `adult: true` and `kids: true`, which switch on the questions about age and about kids.
-//   APP_CHECK_TOKEN=... node functions/tools/trial.js try <project> <photo.jpg> <look> <out.jpg>
-//       Makes one real picture the way the phone does, so it costs money. The token is the phone's
+//   APP_CHECK_TOKEN=... node functions/tools/trial.js try <project> <photo.jpg> <look> <out.jpg> [kids]
+//       Makes one real picture the way the phone does, so it costs money. Running it says you are 18. `kids` takes the
+//       road for photos with kids; try that with a picture of grown-ups. The token is the phone's
 //       App Check debug token; it is never printed.
 
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -48,6 +49,7 @@ async function build(folder) {
   const menu = { ...raw, words, agree: money.models ? agreeWith(Object.values(money.models)) : AGREE, adult: money.adult === true ? raw.adult : null, guardian: money.kids === true ? raw.guardian : null, looks: raw.looks.map((l) => ({ ...l, picture: there.includes(l.picture) ? l.picture : null })) };
   checkMenu(menu);
   if (money.kids === true && !(money.adult === true && menu.guardian && menu.adult && money.models?.young && money.models?.kids)) throw new Error('kids: true needs adult: true, both texts in the menu, and the models `young` and `kids`');
+  if (/^blackforestlabs\/|flux-3/i.test(money.models?.kids ?? '')) throw new Error('models.kids: the maker of FLUX.3 forbids photos of anyone under 18');
   const cents = (n) => Number.isInteger(n) && n > 0;
   if (!cents(money.mostCents) || money.mostCents > 500 || !cents(money.prices?.paint) || !cents(money.prices?.ask)) throw new Error('trial.json needs mostCents, up to 500, and prices for paint and ask, in cents');
   await mkdir(join(out, 'trial'), { recursive: true });
@@ -69,7 +71,7 @@ async function ask(url, options, what) {
   return answer;
 }
 
-async function tryOne(project, photo, look, file) {
+async function tryOne(project, photo, look, file, kids) {
   if (!file) throw new Error('Use: trial.js try <project> <photo.jpg> <look> <out.jpg>');
   const token = process.env.APP_CHECK_TOKEN?.trim();
   if (!token) throw new Error('Set APP_CHECK_TOKEN first.');
@@ -86,7 +88,7 @@ async function tryOne(project, photo, look, file) {
     const menu = await ask(base, { headers }, 'menu');
     console.log(`On: ${menu.on}. Looks: ${menu.looks.map((l) => l.id).join(', ')}.`);
     const began = Date.now();
-    const { id } = await ask(base, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ look, agreed: menu.agree.version }) }, 'asking');
+    const { id } = await ask(base, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ look, agreed: menu.agree.version, ...(menu.adult ? { adult: menu.adult.version } : {}), ...(kids === 'kids' ? { guardian: menu.guardian?.version ?? 'off' } : {}) }) }, 'asking');
     await ask(`${base}/${id}/photo`, { method: 'PUT', headers: { ...headers, 'Content-Type': 'image/jpeg' }, body: await readFile(photo) }, 'making');
     await writeFile(file, await ask(`${base}/${id}/picture`, { headers }, 'picture'));
     await ask(`${base}/${id}`, { method: 'DELETE', headers }, 'deleting');

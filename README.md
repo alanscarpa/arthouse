@@ -111,7 +111,7 @@ To switch it on: set the secrets `FAL_KEY` and `DEVICE_KEY`, take the `//` off t
 |---|---|---|
 | `LOOKS` | `off` | `off`, `pretend` (free stand-in, refused while selling is live) or `fal`, which wants `adult` in the menu |
 | `LOOK_MODEL`, `LOOK_MODEL_MORE` | FLUX.3 Klein, `{}` | Which model on fal makes them, and settings that go along as JSON, like `{"num_inference_steps":40}` |
-| `LOOK_KIDS_MODEL`, `LOOK_KIDS_MODEL_MORE` | Qwen Image Edit, `{}` | The same for photos with kids. Never Klein: its maker's own terms forbid photos of anyone under 18, and whether they apply through fal is open |
+| `LOOK_KIDS_MODEL`, `LOOK_KIDS_MODEL_MORE` | Qwen Image Edit, `{}` | The same for photos with kids. Never FLUX.3: its maker’s terms forbid photos of anyone under 18, so the code refuses to send one there |
 | `LOOK_CHECK_MODEL`, `LOOK_SECOND_MODEL`, `LOOK_YOUNG_MODEL` | see `looks-index.js` | Which ones check. The three it starts with run at fal itself, none is OpenAI's |
 | `LOOK_KIDS` | `no` | `ready` allows photos with kids, with the looks for them only. Also needs `guardian` in the menu |
 | `LOOKS_FREE`, `LOOKS_PER_ORDER` | 3, 10 | Tries for everyone, and more for each paid order |
@@ -161,7 +161,7 @@ cd functions && npm ci && cd ../rules-test && npm ci && cd ..
 firebase emulators:exec --project demo-arthouse --only firestore,storage "npm --prefix functions test && node --test rules-test/rules.test.js"
 ```
 
-Stripe, the printer and the file store are stand-ins; the database is the real emulator. 107 server tests and 12 rules tests pass (2026-12-30). firebase-tools 16 needs Java 25; version 15 runs on 21.
+Stripe, the printer and the file store are stand-ins; the database is the real emulator. 108 server tests and 12 rules tests pass (2026-12-30). firebase-tools 16 needs Java 25; version 15 runs on 21.
 
 ## Logs
 

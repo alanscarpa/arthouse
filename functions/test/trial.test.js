@@ -110,6 +110,9 @@ test('fal: a photo with a kid goes to its own model, never to the other one', as
   assert.deepEqual([calls[0][1].enable_prompt_expansion, 'negative_prompt' in calls[0][1], calls[1][1].negative_prompt, 'enable_prompt_expansion' in calls[1][1]], [false, false, 'text', false]);
   assert.deepEqual(paid, [8, 9]);
   await assert.rejects(fal(set).paint({ ...want, kids: true }), refused(502));
+  for (const kidsModel of [set.imageModel, 'blackforestlabs/flux-3/pro/edit-image', 'fal-ai/flux-3/edit']) {
+    await assert.rejects(fal({ ...set, kidsModel }).paint({ ...want, kids: true }), refused(502), 'not even when the settings say so');
+  }
   assert.equal(calls.length, 2);
 });
 
@@ -197,4 +200,52 @@ test('the whole trial: a picture is made and paid for, a kid is refused before i
   assert.equal(await cents(), 21);
   await looks.remove(ann, id);
   await assert.rejects(looks.picture(ann, id), refused(404));
+});
+
+test('the whole trial with kids on: no parent’s OK, no picture; with it the photo never goes to FLUX.3', async () => {
+  const base = fresh(); const calls = []; let age = 'No'; let seen = {}; let sees = 'woman';
+  const maker = fal({
+    key: 'k', imageModel: 'blackforestlabs/flux-3/klein/edit-image', kidsModel: 'fal-ai/qwen-image-edit-2511', checkModel: 'nvidia/one/vision', secondModel: 'nvidia/one/vision', youngModel: 'fal-ai/eyes/query',
+    prices: { ...PRICES, kids: 9 }, pay: createPurse({ db: base, most: 500 }),
+    fetch: async (url, { body }) => {
+      const model = url.replace('https://fal.run/', ''); const want = JSON.parse(body);
+      calls.push(model);
+      if (model.endsWith('nsfw')) return answer({ nsfw_probability: 0 });
+      if (model.endsWith('query')) return answer({ output: age });
+      if (model.startsWith('nvidia')) {
+        const said = want.system_prompt.includes('WHO?') ? { people: [{ is: sees, hair: 'short black', skin: 'fair', glasses: false, beard: 'none', clothes: 'red shirt' }], animals: [] }
+          : want.system_prompt.includes('maybeUnder18') ? { ...none('before'), person: true, ...seen } : none('afterKids');
+        return answer({ output: JSON.stringify(said) });
+      }
+      const { bytes } = await pretend().paint({ photo: Buffer.from(want.image_urls[0].split(',')[1], 'base64'), ...want.image_size });
+      return answer({ images: [{ url: `data:image/png;base64,${bytes.toString('base64')}` }] });
+    },
+  });
+  const menu = checkMenu({
+    always: 'A', blocked: [], kidsAlways: 'K', looks: [{ id: 'loud', name: 'Loud', line: 'l', kids: true, prompt: { pets: '{who}', people: '{who}', kids: '{who}' } }, { id: 'ink', name: 'Ink', line: 'l', prompt: 'I' }],
+    ask: { words: 'w', before: 'b', after: 'a', who: 'WHO?', age: 'g', kids: 'k' }, agree: { version: 'v1', company: 'fal', text: 't' }, adult: { version: 'a1', text: 't' }, guardian: { version: 'g1', text: 't' },
+  });
+  const looks = createLooks({
+    db: base, bucket: chunks(base), FieldValue, maker, live: false, menu: async () => menu,
+    checks: createChecks({ ask: maker.ask, moderate: maker.moderate, young: maker.young, kids: () => 'ready' }),
+    limits: { free: 50, perOrder: 0, perDay: 50, asksPerPerson: 80, refusalsPerPerson: 25 },
+  });
+  const ann = person(); const photo = await jpeg(900, 1200);
+  const go = async (more = {}) => { calls.length = 0; const { id } = await looks.ask(ann, { look: 'loud', agreed: 'v1', adult: 'a1', ...more }); return looks.make(ann, id, photo); };
+  const drew = () => calls.filter((m) => /flux|qwen/.test(m));
+  const asks = (e) => e.status === 422 && e.reason === 'refused-kidsAsk';
+
+  // Any one of the three that look at age is enough, and then nothing is drawn by anyone.
+  seen = { maybeUnder18: true }; await assert.rejects(go(), asks); assert.deepEqual(drew(), []);
+  seen = {}; age = 'Yes'; await assert.rejects(go(), asks); assert.deepEqual(drew(), []);
+  age = 'No'; sees = 'girl'; await assert.rejects(go(), asks); assert.deepEqual(drew(), []);
+  for (const guardian of ['g0', true, '']) await assert.rejects(go({ guardian }), refused(428));
+  assert.deepEqual(calls, [], 'the wrong yes stops before a photo is sent');
+
+  await go({ guardian: 'g1' });
+  assert.deepEqual(drew(), ['fal-ai/qwen-image-edit-2511']);
+  sees = 'woman'; await go({ guardian: 'g1' });
+  assert.deepEqual(drew(), ['fal-ai/qwen-image-edit-2511'], 'also when every check sees only grown-ups');
+  await go();
+  assert.deepEqual(drew(), ['blackforestlabs/flux-3/klein/edit-image'], 'grown-ups only');
 });

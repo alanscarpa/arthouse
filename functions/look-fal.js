@@ -19,6 +19,8 @@ const odd = (detail, cause) => new HttpError(502, SORRY, { detail, cause });
 const AT_FAL = /^nvidia\//;
 const ROUTER = 'openrouter/router/vision';
 const NUDITY = 'fal-ai/imageutils/nsfw';
+// FLUX.3's maker forbids photos of anyone under 18 in its terms, so no setting can send one there.
+const NO_KIDS = /^blackforestlabs\/|flux-3/i;
 const BARE = 0.1; // from 0 to 1. Our own pictures get about 0.0002, a painted nude 0.67 (tried 2026-12-30).
 
 // What a model needs besides the photo and the prompt. Klein would have another model rewrite our prompt first.
@@ -89,6 +91,7 @@ export function fal({ key, imageModel, more = {}, kidsModel = null, kidsMore = {
     async paint({ photo, prompt, avoid = null, width, height, kids = false }) {
       const model = kids ? kidsModel : imageModel;
       if (!model) throw odd('no model for photos with kids');
+      if (kids && NO_KIDS.test(model)) throw odd('this model must not get photos with kids');
       await pay((kids && prices.kids) || prices.paint, 'paint');
       const answer = await call(model, {
         ...Object.assign({}, ...OWN.filter(([name]) => name.test(model)).map(([, own]) => own(avoid))),
