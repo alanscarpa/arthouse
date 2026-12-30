@@ -58,6 +58,8 @@ firebase deploy --only functions,firestore,storage --project arthouse-571c6
 
 Deploying the rules closes the database version 1 read from. Its data stays.
 
+**Until then the old app's rules are in `v1-rules/`**, live since 2026-12-30: a signed-in guest can read its six lists of art, and nobody can write. Put back with `firebase deploy --config firebase.v1-rules.json --only firestore:rules,storage --project arthouse-571c6`. Tested by `rules-test/v1.test.js`, on the same emulators.
+
 **Secrets**, typed once each by the owner, never in a file: `firebase functions:secrets:set NAME` for `STRIPE_KEY`, `STRIPE_WEBHOOK_SECRET`, `LUMAPRINTS_KEY`, `LUMAPRINTS_SECRET`.
 
 **Settings**, in `functions/.env` (not in the repo):

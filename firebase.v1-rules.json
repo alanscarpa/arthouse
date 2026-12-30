@@ -1,0 +1,4 @@
+{
+  "firestore": { "rules": "v1-rules/firestore.rules" },
+  "storage": { "rules": "v1-rules/storage.rules" }
+}

@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// The default database of arthouse-571c6, which version 1 of the app (2020) still reads.
+// It lists art in six collections, signed in as a guest, and never writes. Everything else is closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{kind}/{piece} {
+      allow read: if request.auth != null
+        && kind in ['framed-prints', 'posters', 'prints', 'wood-wall-art', 'wall-tapestry', 'wall-hangings'];
+    }
+  }
+}
