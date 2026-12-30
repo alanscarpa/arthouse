@@ -125,6 +125,8 @@ A reported picture logs an error with `alert: look-reported`. Someone has to loo
 
 A trial that goes online without the shop, orders, the printer or any of their keys. It runs whichever models its `trial.json` names (without any, the ones it started with), with a fixed amount of money that never fills up again (`purse.js`), and answers only a phone whose App Check debug token is registered. Photos with kids are refused and nobody is asked their age, unless `trial.json` says `"adult": true` and `"kids": true`. It has a database of its own, `looks`, and leaves the rules and data of version 1 alone.
 
+fal retires models without warning: the catalog still lists them, a call gets a 410. On 2026-12-30 that hit `fal-ai/x-ailab/nsfw` and `nvidia/nemotron-3-5-super`, vision and text. One checker, `nvidia/nemotron-3-nano-omni/vision`, still answers, so in the trial `check` and `second` are the same. Then "Your idea" is off, because words need two different ones. Tried on known pictures, it refused or flagged a painted nude and two painted children, but **missed strangers and letters in every bad picture** (3 of 3 and 2 of 2). Look at a picture before it is printed. Before launch: a second checker, one that sees strangers and letters, and new defaults in `looks-index.js`, which still name a retired model.
+
 ```sh
 # 1. Look first. All of this only reads.
 P=arthouse-571c6                                               # the same as PROJECT_ID in ArtHouse/GoogleService-Info.plist

@@ -18,7 +18,8 @@ const odd = (detail, cause) => new HttpError(502, SORRY, { detail, cause });
 // through the router there, to whoever offers that model.
 const AT_FAL = /^nvidia\//;
 const ROUTER = 'openrouter/router/vision';
-const NUDITY = 'fal-ai/x-ailab/nsfw';
+const NUDITY = 'fal-ai/imageutils/nsfw';
+const BARE = 0.1; // from 0 to 1. Our own pictures get about 0.0002, a painted nude 0.67 (tried 2026-12-30).
 
 // What a model needs besides the photo and the prompt. Klein would have another model rewrite our prompt first.
 const OWN = [
@@ -107,9 +108,9 @@ export function fal({ key, imageModel, more = {}, kidsModel = null, kidsMore = {
       if (!secondModel) return [];
       if (picture) {
         await pay(prices.ask, 'nudity');
-        const [bare] = (await call(NUDITY, { image_urls: [dataUrl(picture)] }, 30)).has_nsfw_concepts ?? [];
-        if (typeof bare !== 'boolean') throw odd('no answer about nudity');
-        return bare ? ['nudity'] : [];
+        const { nsfw_probability: bare } = await call(NUDITY, { image_url: dataUrl(picture) }, 30);
+        if (typeof bare !== 'number' || !(bare >= 0 && bare <= 1)) throw odd('no answer about nudity');
+        return bare >= BARE ? ['nudity'] : [];
       }
       const said = await askWith(secondModel, 'words', question, { text });
       if (!QUESTIONS.words.every((q) => typeof said[q] === 'boolean')) throw odd('the second checker left parts out');

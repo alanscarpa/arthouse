@@ -10,6 +10,8 @@ const IS = ['woman', 'man', 'person', 'girl', 'boy', 'child', 'baby'];
 const YOUNG = ['girl', 'boy', 'child', 'baby'];
 const SKIN = ['very fair', 'fair', 'light brown', 'medium brown', 'dark brown', 'very dark brown'];
 const BEARD = ['none', 'stubble', 'mustache', 'short beard', 'full beard'];
+// The checker calls a cactus in somebody's hands an animal, and the prompt would give it fur.
+const NO_ANIMAL = /^(cactus|cacti|plants?|flowers?|trees?|succulent|bouquet|toys?|teddy|teddybear|doll|statue|figurine|food|cake|none|human|person|people|man|woman)$/;
 const DESCRIBED = 6; // of more people than this, only the number is said
 
 const either = (list) => list.map((w) => `"${w}"`).join(', ');
@@ -26,7 +28,7 @@ export function readWho(answer) {
     const one = { is: IS.includes(p?.is) ? p.is : null, hair: words(p?.hair, 90), skin: SKIN.includes(p?.skin) ? p.skin : null, glasses: p?.glasses, beard: BEARD.includes(p?.beard) ? p.beard : null, clothes: words(p?.clothes, 140) };
     return one.is && one.hair && one.skin && one.beard && one.clothes && typeof one.glasses === 'boolean' ? one : null;
   });
-  const animals = answer.animals.map((a) => (/^[a-z]{2,20}$/i.test(a ?? '') ? a.toLowerCase() : null));
+  const animals = answer.animals.map((a) => (/^[a-z]{2,20}$/i.test(a ?? '') ? a.toLowerCase() : null)).filter((a) => !NO_ANIMAL.test(a ?? ''));
   if (people.includes(null) || animals.includes(null)) return null;
   return { people, animals, young: people.some((p) => YOUNG.includes(p.is)) };
 }
@@ -35,7 +37,8 @@ const many = (n, one, more) => `${COUNT[n]} ${n === 1 ? one : more}`;
 const list = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 const plural = (kind) => ({ fish: 'fish', sheep: 'sheep', mouse: 'mice' })[kind] ?? (/(s|x|ch|sh)$/.test(kind) ? `${kind}es` : /[^aeiou]y$/.test(kind) ? `${kind.slice(0, -1)}ies` : `${kind}s`);
 const animalsIn = (animals) => list([...new Set(animals)].map((kind) => { const n = animals.filter((a) => a === kind).length; return many(n, kind, plural(kind)); }));
-const person = (p) => `${p.is === 'person' ? 'a person' : `a ${p.is}`} with ${p.hair}${/\bhair|bald|curls|braids|locs|ponytail|bun\b/.test(p.hair) ? '' : ' hair'}, ${p.skin} skin, ${p.beard === 'none' ? 'no beard' : p.beard === 'stubble' ? 'stubble' : `a ${p.beard}`}, ${p.glasses ? 'glasses' : 'no glasses'}, wearing ${p.clothes}`;
+// Glasses come first: at the end of the line the anime look left them out.
+const person = (p) => `${p.is === 'person' ? 'a person' : `a ${p.is}`}${p.glasses ? ' wearing glasses, the frames clearly drawn on the face,' : ''} with ${p.hair}${/\bhair|bald|curls|braids|locs|ponytail|bun\b/.test(p.hair) ? '' : ' hair'}, ${p.skin} skin, ${p.beard === 'none' ? 'no beard' : p.beard === 'stubble' ? 'stubble' : `a ${p.beard}`}${p.glasses ? '' : ', no glasses'}, wearing ${p.clothes}`;
 
 /** A few sentences for the prompt. `kind` is what the check of the photo saw: people, pets or null. */
 export function sayWho(who, kind) {

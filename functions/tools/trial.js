@@ -43,7 +43,9 @@ async function build(folder) {
   const there = await readdir(folder);
   const money = JSON.parse(await readFile(join(folder, 'trial.json'), 'utf8'));
   // Off unless trial.json says otherwise: without these in the menu nobody is asked, and photos with kids are refused.
-  const menu = { ...raw, agree: money.models ? agreeWith(Object.values(money.models)) : AGREE, adult: money.adult === true ? raw.adult : null, guardian: money.kids === true ? raw.guardian : null, looks: raw.looks.map((l) => ({ ...l, picture: there.includes(l.picture) ? l.picture : null })) };
+  // Words need two different checkers. With only one there are the ready looks and nothing to type.
+  const words = money.models && money.models.second === money.models.check ? null : raw.words;
+  const menu = { ...raw, words, agree: money.models ? agreeWith(Object.values(money.models)) : AGREE, adult: money.adult === true ? raw.adult : null, guardian: money.kids === true ? raw.guardian : null, looks: raw.looks.map((l) => ({ ...l, picture: there.includes(l.picture) ? l.picture : null })) };
   checkMenu(menu);
   if (money.kids === true && !(money.adult === true && menu.guardian && menu.adult && money.models?.young && money.models?.kids)) throw new Error('kids: true needs adult: true, both texts in the menu, and the models `young` and `kids`');
   const cents = (n) => Number.isInteger(n) && n > 0;

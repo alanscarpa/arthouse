@@ -128,12 +128,12 @@ test('fal: the black picture its filter hands back counts as a no', async () => 
 });
 
 test('fal: the checks without OpenAI: its own model, two pictures as one, and two second opinions', async () => {
-  const calls = []; const paid = []; let age = 'No.'; let bare = false;
+  const calls = []; const paid = []; let age = 'No.'; let bare = 0.0002;
   const maker = fal({
     key: 'k', imageModel: 'm', checkModel: 'nvidia/one/vision', secondModel: 'nvidia/two/vision', youngModel: 'fal-ai/eyes/query', prices: PRICES, pay: async (cents) => { paid.push(cents); },
     fetch: async (url, { body }) => {
       calls.push([url.replace('https://fal.run/', ''), JSON.parse(body)]);
-      if (url.endsWith('nsfw')) return answer({ has_nsfw_concepts: bare === null ? [] : [bare] });
+      if (url.endsWith('nsfw')) return answer({ nsfw_probability: bare });
       if (url.endsWith('query')) return answer({ output: age });
       return answer({ output: JSON.stringify({ ...none('words'), undress: true, notALook: true }) });
     },
@@ -149,10 +149,8 @@ test('fal: the checks without OpenAI: its own model, two pictures as one, and tw
   assert.deepEqual(await maker.moderate({ text: 'x', question: 'Q' }), ['undress']);
   assert.equal(calls[1][0], 'nvidia/two/vision');
   assert.deepEqual(await maker.moderate({ picture: photo }), []);
-  bare = true;
-  assert.deepEqual(await maker.moderate({ picture: photo }), ['nudity']);
-  bare = null;
-  await assert.rejects(maker.moderate({ picture: photo }), refused(502));
+  for (bare of [0.1, 0.67, 1]) assert.deepEqual(await maker.moderate({ picture: photo }), ['nudity']);
+  for (bare of [null, undefined, '0', true, -1, 2]) await assert.rejects(maker.moderate({ picture: photo }), refused(502), String(bare));
   for (const [said, young] of [['No.', false], ['no', false], ['No, everyone is an adult.', false], ['Yes', true], ['Not sure', true], ['No way to tell', true], ['Nobody knows', true]]) {
     age = said;
     assert.equal(await maker.young('Q', photo), young, said);

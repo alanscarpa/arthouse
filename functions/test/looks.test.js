@@ -401,9 +401,10 @@ test('a look that is off is not in the menu', async () => {
 test('who is in the photo, in words: the number, then everyone from left to right', () => {
   const two = readWho({ people: [ANN, BOB], animals: ['dog'] });
   assert.equal(two.young, false);
-  assert.equal(sayWho(two, 'people'), 'Exactly two people from the photo and nobody else in front. From left to right in the photo: a woman with long black curls, light brown skin, no beard, glasses, wearing mustard yellow sweater, blue jeans; a man with short wavy ginger hair, fair skin, a full beard, no glasses, wearing open denim shirt, white shirt. All of them keep the faces they have in the photo. With them one dog from the photo and no other animal, instantly recognizable by face, muzzle, ears and eyes, with fur in exactly the same light or dark colors and the same markings, with a real animal’s body.');
+  assert.equal(sayWho(two, 'people'), 'Exactly two people from the photo and nobody else in front. From left to right in the photo: a woman wearing glasses, the frames clearly drawn on the face, with long black curls, light brown skin, no beard, wearing mustard yellow sweater, blue jeans; a man with short wavy ginger hair, fair skin, a full beard, no glasses, wearing open denim shirt, white shirt. All of them keep the faces they have in the photo. With them one dog from the photo and no other animal, instantly recognizable by face, muzzle, ears and eyes, with fur in exactly the same light or dark colors and the same markings, with a real animal’s body.');
   assert.match(sayWho(readWho({ people: [BOB], animals: [] }), 'people'), /^Exactly one person from the photo and nobody else in front\. It is a man with/);
   assert.match(sayWho(readWho({ people: Array(9).fill(ANN), animals: [] }), 'people'), /^Exactly nine people.*Each keeps their own hair/);
+  assert.doesNotMatch(sayWho(readWho({ people: [ANN], animals: ['cactus'] }), 'people'), /cactus|fur|animal/);
   assert.match(sayWho(readWho({ people: [], animals: ['dog', 'cat', 'dog'] }), 'pets'), /^Exactly two dogs and one cat from the photo/);
   for (const kind of ['people', 'pets']) assert.match(sayWho(null, kind), /exactly as many as it shows/);
   assert.match(sayWho(null, null), /^Nobody is in the photo/);
@@ -450,7 +451,7 @@ test('a description that says girl, boy, child or baby stops a photo nobody call
   await assert.rejects(s.go(ann, GROWN), because('kidsAsk'));
   assert.deepEqual([s.painted.length, await s.used(ann)], [0, 0]);
   await s.go(ann, PARENT);
-  assert.match(s.painted[0].prompt, /^KIDS Exactly two people.*a girl with/);
+  assert.match(s.painted[0].prompt, /^KIDS Exactly two people.*a girl wearing glasses/);
 });
 
 test('a menu for photos with kids needs all its parts', () => {
