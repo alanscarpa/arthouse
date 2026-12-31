@@ -196,7 +196,7 @@ Google Analytics, with the names every app of the owner uses, so they can stand 
 
 **Off switch:** Settings, "Share crash and usage reports". On by default, covers both. Off, no counts go out and no new crash reports are kept or sent; Crashlytics itself follows from the next launch. Debug builds print what they would count and count nothing, unless started with `-FIRDebugEnabled`. `build` (debug, testflight or store) goes with every event.
 
-**See it arrive.** Nothing here has been seen in the console yet (2026-12-30).
+**See it arrive.** Seen on 2026-12-30 with a debug build of 2.0.15: Analytics is on, and the crash test arrived in Crashlytics with file and line. Google's server took the counts (`Successful upload`, 204), but nobody has seen them in DebugView yet.
 
 1. Is Google Analytics on for the Firebase project? Reads only: `curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: arthouse-571c6" https://firebase.googleapis.com/v1beta1/projects/arthouse-571c6/analyticsDetails`. An `analyticsProperty` in the answer means yes. If not, the owner turns it on in the console under Project settings, Integrations, because that accepts Google's terms.
 2. **Counts:** launch with `-FIRDebugEnabled`, hang something (`first_win` comes once per install, so delete the app first), make something fail, do a practice order, and look in the console under Analytics, DebugView. Then turn the switch off and see nothing. The debug build has another bundle ID than the one in `GoogleService-Info.plist`; if nothing shows up, suspect that first. It then needs an iOS app of its own in the Firebase project.
