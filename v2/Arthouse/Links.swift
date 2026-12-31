@@ -1,8 +1,7 @@
 import Foundation
 
-/// Addresses the app opens. `support` is empty until Alan picks one; the app then leaves the row out.
+/// Addresses the app opens. Empty until the pages are up; the app leaves the row out until then.
 enum Links {
-    static let support: URL? = nil
     static let terms: URL? = nil
     static let privacy: URL? = nil
 }

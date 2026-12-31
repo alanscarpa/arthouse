@@ -30,11 +30,13 @@ enum TrackEvent: String, CaseIterable {
     case lookLeft = "look_left"
     case sizePicked = "size_picked"
     case checkoutLeft = "checkout_left"
+    case supportOpened = "support_opened"
+    case supportSent = "support_sent"
 }
 
 /// The screens, by the names they have in the counts.
 enum TrackScreen: String, CaseIterable {
-    case first, shop, deck, saved, photo, wall, camera, zoom, looks, orders, settings
+    case first, shop, deck, saved, photo, wall, camera, zoom, looks, orders, settings, support
 }
 
 /// What may go with an event. Anything else is dropped here, in one place, so a photo, a name, an

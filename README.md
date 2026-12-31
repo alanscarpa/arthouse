@@ -41,6 +41,7 @@ Release builds don't have this: they use App Attest. Checkout stays a practice o
 
 - `WallGuide.swift` finds the wall, and only that file decides how. The math is in `WallMath.swift`, from the `blank-wall-test` branch. Laser on Pro iPhones, else a line along the floor, else the phone's edge, else three feet.
 - `RootView.swift` is the first open ("Tap 3 you'd actually hang") and the four tabs. `ShopView` is home, `WallScreen` one piece on a wall to swipe on from, `DeckView` the daily "Discover", `BuyView` size and pay, `HangView` the camera, `SavedView` saved art and someone's own photo.
+- `SupportSheet.swift` is the help and ideas form (message, optional email), opened from the end of the shop and from Settings. `SupportMail.swift` is the only file that sends it, and it isn't connected yet: test builds show the form and say so, release builds leave it out until `isConnected` is on. What someone typed stays on the phone until it has been sent, and never goes into a log or a count. The same message keeps its ID when it's sent again, so the server can drop a double.
 - `Hanging.swift` is what hangs right now: art, a set or a photo. The wall, the sizes and the order all work on that, so a restyled photo goes in with `Hanging.swap` and nothing after it changes.
 - `Taste.swift` learns what someone likes and picks "For you", the deck, the wall's next piece and the rows for a room. `ArtSearch.swift` is search. Both run on the phone, and what they learn stays there.
 - `Theme.swift` holds every color, font and button style. `Stage.swift` draws a wall to scale without the camera.
@@ -188,9 +189,10 @@ Google Analytics, with the names every app of the owner uses, so they can stand 
 | Their wall | screen `camera`, `permission_answered`, `win`. Trouble: `wall_missed` |
 | Photo to a look | `look_card_opened`, `photo_picked`, screen `looks`, `look_asked`, `win`, `paywall_seen` with `place: look`. Left: `look_left` with `kind`: as-is, said-no, cancelled or new-terms, and `look_refused` with `kind`: rules or tries |
 | What they like | `art_saved` (hearts and yeps), `deck_answered`, `deck_done`, `size_picked`, `art_searched` with a band for how many it found, `genres_opened`, `genre_picked` with `place`: bar or menu, `share` once it really left the app |
+| Help or ideas | `support_opened` with `place`: shop or settings, `support_sent` with `answer`: yes if they left an email. Failed: `action_failed`, `support-message-not-sent` |
 | What broke | `action_failed` with our name for it and the error's number. The same name in Crashlytics has the reason |
 
-**Screens** (`screen_view`): first, shop, deck, saved, photo, wall, camera, zoom, looks, orders, settings.
+**Screens** (`screen_view`): first, shop, deck, saved, photo, wall, camera, zoom, looks, orders, settings, support.
 
 `purchase` counts once the server says it's paid (a practice order in a debug build counts too, when counting is on there). It leaves out the order number on purpose: with it, the counts could be tied to a person. The server's own lines for the same moments carry `event`: `purchase`, `refund`, `action_failed`.
 

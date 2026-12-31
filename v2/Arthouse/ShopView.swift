@@ -15,6 +15,7 @@ struct ShopView: View {
     /// Nil is "For you".
     @State private var genre: String?
     @State private var menu = false
+    @State private var isWriting = false
     @State private var opened: Opened?
     @State private var rooms = false
     @FocusState private var typing: Bool
@@ -32,6 +33,7 @@ struct ShopView: View {
                         } else {
                             rows
                         }
+                        if SupportMail.isShown { SupportCard { isWriting = true } }
                     }
                     .padding(.bottom, 30)
                     .id("top")
@@ -45,6 +47,7 @@ struct ShopView: View {
         .foregroundStyle(Look.ink)
         .fullScreenCover(item: $opened) { WallScreen(opened: $0) }
         .sheet(isPresented: $rooms) { RoomSheet() }
+        .sheet(isPresented: $isWriting) { SupportSheet(place: "shop") }
         .sheet(isPresented: $menu) { GenreSheet(genre: genre) { pick($0, from: "menu") } }
         .trackScreen(.shop)
         .fullScreenCover(item: $start) { LookFlow(start: $0) }

@@ -27,6 +27,11 @@ check(facts["genre"] as? String == "other" && facts["look"] as? String == "other
 check(TrackFacts.clean(["code": "NSURLErrorDomain -1001"])["code"] as? String == "NSURLErrorDomain -1001" && TrackFacts.clean(["code": "Sam's photo.jpg was not found"])["code"] as? String == "other", "an error's number, never its words")
 check(TrackFacts.code("payment page not opened") == "payment-page-not-opened", "a step as a code")
 
+// The help form.
+for good in ["sam@example.com", "sam.o+art@mail.example.co.uk"] { check(SupportText.isEmail(good), "an email: \(good)") }
+for bad in ["sam", "sam@", "@example.com", "sam@example", "sam@example.", "sam@example..com", "sam @example.com", "a@b.com, c@d.com"] { check(!SupportText.isEmail(bad), "not an email: \(bad)") }
+check(SupportText.trimmed(" \n hi \n") == "hi" && SupportText.trimmed(" \n ").isEmpty, "nothing but spaces is empty")
+
 // How a photo fits a print.
 let tall = PhotoFit.crop(photoWidth: 3000, photoHeight: 4000, shape: 12.0 / 16)
 check(tall == PhotoFit.Crop(x: 0, y: 0, width: 1, height: 1), "same shape: nothing cut")

@@ -10,6 +10,8 @@
 
 **How long:** a photo you didn't pay for is deleted after a day. A photo you ordered is deleted 30 days after you pay, the address after 180 days. We keep the rest of the order for our books.
 
+**When you write to us:** the form under "Help or ideas" sends your message, your email if you give one, and your app and iOS version. We use them to answer you and to fix things. *(How long we keep them, and who carries the mail, goes in once that part is built.)*
+
 **Crashes and use:** Google (Firebase Crashlytics and Analytics) gets crash reports, the kind of phone, the app version, your rough region and which parts of the app you used: a poster opened, a picture hung, a photo picked, a size chosen, a print ordered. It uses a random number for this install, not your name. It never gets your photos, your name, your address or anything you type, and we don't connect those counts to your orders. You can turn all of it off in Settings, under "Share crash and usage reports". No ads, no tracking across other apps.
 
-**Delete something:** write to us with your order number. *(Contact still to be picked.)*
+**Delete something:** write to us in the app under "Help or ideas", with your order number. *(A contact outside the app is still to be picked.)*

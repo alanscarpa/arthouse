@@ -56,11 +56,19 @@ struct SettingsView: View {
     @EnvironmentObject private var gallery: Gallery
     @EnvironmentObject private var looks: LookStudio
     @State private var asking = false
+    @State private var isWriting = false
     @State private var reports = Track.isAllowed
 
     var body: some View {
         NavigationStack {
             List {
+                if SupportMail.isShown {
+                    Section {
+                        Button("Help or ideas", systemImage: "bubble.left.and.bubble.right.fill") { isWriting = true }
+                    } footer: {
+                        Text("Broken? Missing? Tell us.")
+                    }
+                }
                 Section {
                     Button("Forget what I like", role: .destructive) { asking = true }
                 } footer: {
@@ -79,7 +87,6 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    if let support = Links.support { Link("Help", destination: support) }
                     if let terms = Links.terms { Link("Terms", destination: terms) }
                     if let privacy = Links.privacy { Link("Privacy", destination: privacy) }
                     LabeledContent("Version", value: Backend.appVersion)
@@ -88,6 +95,7 @@ struct SettingsView: View {
             .font(.gabarito(17))
             .navigationTitle("Settings")
             .trackScreen(.settings)
+            .sheet(isPresented: $isWriting) { SupportSheet(place: "settings") }
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .confirmationDialog("Forget what I like?", isPresented: $asking, titleVisibility: .visible) {
                 Button("Forget it", role: .destructive) { gallery.forgetTaste() }
