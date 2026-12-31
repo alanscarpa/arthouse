@@ -33,7 +33,7 @@ struct ShopView: View {
                         } else {
                             rows
                         }
-                        if SupportMail.isShown { SupportCard { isWriting = true } }
+                        if SupportServer.isShown { SupportCard { isWriting = true } }
                     }
                     .padding(.bottom, 30)
                     .id("top")

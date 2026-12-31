@@ -62,7 +62,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                if SupportMail.isShown {
+                if SupportServer.isShown {
                     Section {
                         Button("Help or ideas", systemImage: "bubble.left.and.bubble.right.fill") { isWriting = true }
                     } footer: {

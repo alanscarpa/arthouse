@@ -4,7 +4,7 @@ import Foundation
 import os
 
 /// The one way every one of Alan's apps sends its support and feature request form. The same file
-/// in each app, but for two lines here: `app`, and `address`, which waits. The standard: neural-currents, `skills/app-support/SKILL.md`.
+/// in each app: only `app` and `isLive` change. The standard: neural-currents, `skills/app-support/SKILL.md`.
 ///
 /// It posts to one small server they all share. Where the message ends up, and the mail key, are
 /// that server's business: neither is in the app.
@@ -12,10 +12,19 @@ nonisolated enum SupportServer {
     /// This app's name in the server's list, `tools/support-server/functions/apps.js`.
     static let app = "arthouse"
 
-    /// Nil until the server is up and the name in its address is ours. Until then nobody's words go anywhere,
-    /// release builds leave the form out, and this public repo doesn't name an address someone else could take.
-    private static let address: URL? = nil
-    static var isLive: Bool { address != nil }
+    /// True once the server is live and one message from this app has arrived. Until then the button
+    /// only shows in our own test builds, because a form that can't send is worse than none.
+    static let isLive = false
+
+    static var isShown: Bool {
+        #if DEBUG
+        return true
+        #else
+        return isLive
+        #endif
+    }
+
+    private static let address = "https://us-central1-neural-currents-support.cloudfunctions.net/support"
 
     /// How much the form lets someone type.
     static let mostLetters = 4000
@@ -43,7 +52,7 @@ nonisolated enum SupportServer {
     static func send(id: String, message: String, email: String?) async throws {
         let id = id.lowercased()
         console.info("support \(id, privacy: .public)")
-        guard FirebaseApp.app() != nil, let url = address else { throw Trouble.notSetUp }
+        guard FirebaseApp.app() != nil, let url = URL(string: address) else { throw Trouble.notSetUp }
 
         // Proof that this is the real app. The server turns away everything else.
         let proof: String

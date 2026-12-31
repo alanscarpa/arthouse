@@ -131,7 +131,7 @@ struct SupportSheet: View {
         case .offline, .noProof: return "That didn’t send. Your message is still here. Check your connection and try again."
         case .oddEmail: return SupportSheet.oddEmail
         case .tooMany: return "We can’t take more messages today. Yours is still here for tomorrow."
-        case .notSetUp where !SupportServer.isLive: return "This test build can’t send yet. Your message is still here."
+        case .notSetUp where !Backend.isReady: return "This test build can’t send yet. Your message is still here."
         case .notSetUp, .refused, .notTrusted, .serverDown: return "That didn’t send, and it’s our fault. Your message is still here. Try again later."
         }
     }
