@@ -18,7 +18,7 @@ import { log, why, lost } from './log.js';
 import { newOrderId as newId } from './orders.js';
 import { Refused } from './look-check.js';
 import { WORDS } from './look-menu.js';
-import { WHO, readWho, sayWho, byNumber } from './look-who.js';
+import { WHO, readWho, sayWho, byNumber, byHeld, thingsOf } from './look-who.js';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -244,14 +244,16 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, testers =
         const people = who === 'people' ? seen?.people.length || await checks.people(photo) : null;
         const there = who === 'people' ? people && { person: people } : who === 'pets' ? { person: 0 } : null;
         for (const kind of there && seen ? seen.animals : []) there[kind] = (there[kind] ?? 0) + 1;
+        const things = who === 'people' ? thingsOf(seen) : null;
+        const want = things && look?.held === false ? { ...things, held: [] } : things;
         // Functions, so "$&" in someone's words stays just that.
-        const prompt = `${byNumber(base, people ?? (seen?.animals.length || null)).replace(WHO, () => sayWho(seen, who, people)).replace(WORDS, () => JSON.stringify(doc.get('words')))}\n\n${m.always}${kids ? `\n\n${m.kidsAlways}` : ''}`;
+        const prompt = `${byNumber(byHeld(base, want?.held ?? []), people ?? (seen?.animals.length || null)).replace(WHO, () => sayWho(seen, who, people)).replace(WORDS, () => JSON.stringify(doc.get('words')))}\n\n${m.always}${kids ? `\n\n${m.kidsAlways}` : ''}`;
         const [width, height] = wide && !look?.tall ? SIZE.wide : SIZE.tall;
         spent = true;
         const paint = async () => {
           const { bytes: raw, tokens } = await maker.paint({ photo, prompt, avoid: m.avoid, width, height, uid, kids });
           const made = await sharp(raw, { limitInputPixels: MOST_PIXELS }).resize(width, height, { fit: 'cover' }).flatten({ background: '#ffffff' }).toColourspace('srgb').jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer();
-          await checks.after(photo, made, m, { withKids: kids, there });
+          await checks.after(photo, made, m, { withKids: kids, there, want });
           return { made, tokens };
         };
         let again = false;

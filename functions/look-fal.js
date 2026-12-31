@@ -134,7 +134,7 @@ export function fal({ key, imageModel, more = {}, kidsModel = null, kidsMore = {
 
     /** How many of something a picture shows, by a model that draws a box around each. */
     count: countModel && (async (what, picture) => {
-      await pay(prices.ask, 'count');
+      await pay(prices.count ?? prices.ask, 'count');
       const { objects } = await call(countModel, { prompt: what, image_url: dataUrl(picture), preview: false }, 30);
       const boxes = Array.isArray(objects) ? objects.map((o) => [o?.x_min, o?.y_min, o?.x_max, o?.y_max]) : null;
       if (!boxes?.flat().every(Number.isFinite)) throw odd('no answer about how many');

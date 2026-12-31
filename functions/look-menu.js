@@ -26,7 +26,8 @@ export function checkMenu(raw) {
     prompt: either(l.prompt, `${l.id}: prompt`, 4000), picture: picture(l.picture, `${l.id}: picture`),
     // `tall`: always 3 by 4, whatever the photo is. `face`: needs a person or an animal in the photo.
     // `kids`: fine for a photo with kids in it. Only what says so is offered for one.
-    tall: l.tall === true, face: l.face === true, kids: l.kids === true,
+    // `held: false`: what they hold in the photo is not in the picture, so nobody looks for it.
+    tall: l.tall === true, held: l.held !== false, face: l.face === true, kids: l.kids === true,
   }));
   if (!looks.length) no('every look is off');
   if (new Set(looks.map((l) => l.id)).size !== looks.length) no('two looks have the same ID');

@@ -13,7 +13,7 @@ import { createChecks, blockedWord, QUESTIONS, Refused } from '../look-check.js'
 import { pretend } from '../look-maker.js';
 import { deviceMarks } from '../device.js';
 import { photoPath } from '../orders.js';
-import { readWho, sayWho, byNumber } from '../look-who.js';
+import { readWho, sayWho, byNumber, byHeld } from '../look-who.js';
 import { farApart, SAME_PICTURE } from '../photo.js';
 import { traced } from '../log.js';
 
@@ -448,7 +448,7 @@ test('a look that is off is not in the menu', async () => {
 test('who is in the photo, in words: the number, then everyone from left to right', () => {
   const two = readWho({ people: [ANN, BOB], animals: ['dog'] });
   assert.equal(two.young, false);
-  assert.equal(sayWho(two, 'people'), 'Exactly two people from the photo and nobody else anywhere, near or far. From left to right in the photo: a woman wearing glasses, the frames clearly drawn on the face, with long black curls, light brown skin, no beard, wearing mustard yellow sweater, blue jeans; a man with short wavy ginger hair, fair skin, a full beard, no glasses, wearing open denim shirt, white shirt. All of them keep the faces they have in the photo. With them one dog from the photo and no other animal, instantly recognizable by face, muzzle, ears and eyes, with fur in exactly the same light or dark colors and the same markings, with a real animal’s body.');
+  assert.equal(sayWho(two, 'people'), 'Exactly two people from the photo and nobody else anywhere, near or far. From left to right in the photo: a woman wearing glasses, the frames clearly drawn on the face, with long black curls, light brown skin, no beard, wearing mustard yellow sweater, blue jeans; a man with short wavy ginger hair, fair skin, a full beard, no glasses, wearing open denim shirt, white shirt. Only one of them wears glasses, everybody else has bare eyes. All of them keep the faces they have in the photo. With them one dog from the photo and no other animal, instantly recognizable by face, muzzle, ears and eyes, with fur in exactly the same light or dark colors and the same markings, with a real animal’s body.');
   assert.match(sayWho(readWho({ people: [BOB], animals: [] }), 'people'), /^Exactly one person from the photo and nobody else anywhere, near or far\. It is a man with/);
   assert.match(sayWho(readWho({ people: Array(9).fill(ANN), animals: [] }), 'people'), /^Exactly nine people.*Each keeps their own hair/);
   assert.doesNotMatch(sayWho(readWho({ people: [ANN], animals: ['cactus'] }), 'people'), /cactus|fur|animal/);
@@ -495,7 +495,7 @@ test('a prompt speaks of one person as one', () => {
 test('the people in the picture are counted: one too many or too few is made again once, then thrown away', async () => {
   const menu = { ...TOLD, looks: [{ ...TOLD.looks[0], prompt: '{who} [[ALONE||TOGETHER]]' }] };
   const says = { before: { person: true } };
-  const run = (people, found, more = {}) => studio({ menu, says, describe: async () => ({ people, animals: [] }), count: async () => found.shift(), ...more });
+  const run = (people, found, more = {}) => studio({ menu, says, describe: async () => ({ people, animals: [] }), count: async (what) => (what === 'person' ? found.shift() : 0), ...more });
   const good = run([BOB], [1]); await good.go(person());
   assert.match(good.painted[0].prompt, /^Exactly one person .* ALONE\n/);
   assert.equal(good.painted.length, 1);
@@ -509,6 +509,27 @@ test('the people in the picture are counted: one too many or too few is made aga
     assert.match(lines.join(''), /(strangers|missing):person \d for 2/);
   }
   for (const odd of [undefined, 'one', -1]) { const s = run([BOB], [odd]); await assert.rejects(s.go(person())); assert.equal(s.files.size, 0, 'no count, no picture'); }
+});
+
+test('what they hold decides the words, also inside the words for one or for more', () => {
+  const text = '[[ALONE <<with {held}||empty-handed>>||TOGETHER <<around {held}||waving>>]] END';
+  assert.equal(byNumber(byHeld(text, ['red guitar']), 1), 'ALONE with the red guitar END');
+  assert.equal(byNumber(byHeld(text, ['a cactus', 'two maps']), 2), 'TOGETHER around a cactus and two maps END');
+  assert.equal(byNumber(byHeld(text, []), 1), 'ALONE empty-handed END');
+});
+
+test('a lost guitar, new glasses, a third hand and a signature are found by counting, and the log does not say what was held', async () => {
+  const holder = { ...ANN, holding: 'red guitar' }; const all = { person: 1, 'red guitar': 1, glasses: 1, hand: 2, signature: 0 };
+  const run = (found, look = {}) => studio({ menu: { ...TOLD, looks: [{ ...TOLD.looks[0], ...look }] }, says: { before: { person: true } }, describe: async () => ({ people: [holder], animals: [] }), count: async (what) => ({ ...all, ...found })[what] });
+  for (const fine of [{}, { glasses: 0 }, { hand: 1 }, { 'red guitar': 2 }]) assert.equal((await run(fine).go(person())).status, 'done');
+  for (const [found, says] of [[{ 'red guitar': 0 }, 'heldGone'], [{ glasses: 2 }, 'moreGlasses:2 for 1'], [{ hand: 3 }, 'moreHands:3 for 2'], [{ signature: 1 }, 'signed']]) {
+    const s = run(found); lines.length = 0;
+    await assert.rejects(s.go(person()), because('made'));
+    assert.equal(s.painted.length, 2, 'one more go');
+    assert.ok(lines.join('').includes(says) && !lines.join('').includes('guitar'));
+  }
+  await run({ 'red guitar': 0 }, { held: false }).go(person());
+  await assert.rejects(run({ hand: undefined }).go(person()), 'no count, no picture');
 });
 
 test('without a description the photo itself is counted; pets get no people, and as many as there were', async () => {

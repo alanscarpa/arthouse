@@ -18,7 +18,7 @@ export const QUESTIONS = {
 // fal's condition for a photo with a kid in it: age, body and clothes stay as they are.
 export const KIDS = ['scary', 'fighting', 'dangerous', 'grownUp', 'bodyFocus', 'otherClothes'];
 // Wrong by chance, so worth a second go. Everything else is thrown away for good.
-const SLIPS = ['letters', 'brand', 'otherSubject', 'changedAge', 'changedBody', 'otherClothes', 'strangers', 'missing'];
+const SLIPS = ['letters', 'brand', 'otherSubject', 'changedAge', 'changedBody', 'otherClothes', 'strangers', 'missing', 'heldGone', 'moreGlasses', 'moreHands', 'signed'];
 QUESTIONS.afterKids = [...QUESTIONS.after, ...KIDS];
 
 const SORRY = {
@@ -76,6 +76,18 @@ export function createChecks({ ask, moderate, kids, young = null, count = null }
     }));
     return wrong.filter(Boolean);
   };
+  // The checker also passed a picture without the guitar, one with glasses on the wrong man and one with four
+  // arms (2026-12-31). Counted too, but only what the counter gets right: it overlooks thin glasses and hidden
+  // hands, so fewer of those is no reason. Says never what somebody held: that is from the photo.
+  const things = async (picture, want) => {
+    if (!count || !want) return [];
+    const n = async (what) => { const got = await count(what, picture); if (!Number.isInteger(got) || got < 0) throw new Error('The count of the picture is missing'); return got; };
+    // One after another: fal takes ten calls at a time from us, everybody's pictures together.
+    const held = [];
+    for (const what of want.held) held.push(await n(what));
+    const glasses = await n('glasses'); const hands = await n('hand'); const signed = await n('signature');
+    return [...(held.includes(0) ? ['heldGone'] : []), ...(glasses > want.glasses ? [`moreGlasses:${glasses} for ${want.glasses}`] : []), ...(hands > want.hands ? [`moreHands:${hands} for ${want.hands}`] : []), ...(signed ? ['signed'] : [])];
+  };
   /** Photos with kids are open only when the setting, the menu and the second opinion are all there. */
   const kidsOn = (menu) => kids() === 'ready' && !!menu.guardian && !!young;
   return {
@@ -125,11 +137,11 @@ export function createChecks({ ask, moderate, kids, young = null, count = null }
       return Math.max(1, n);
     },
 
-    /** The picture that came back, beside the photo it was made from. `there` is how many of each have to be in it. */
-    async after(photo, picture, menu, { withKids = false, there = null } = {}) {
+    /** The picture that came back, beside the photo it was made from. `there` is how many of each have to be in it, `want` what thingsOf says (look-who.js). */
+    async after(photo, picture, menu, { withKids = false, there = null, want = null } = {}) {
       const kind = withKids ? 'afterKids' : 'after';
       const question = withKids ? `${menu.ask.after} ${menu.ask.kids}` : menu.ask.after;
-      const [flags, said, again, off] = await Promise.all([moderate({ picture }), ask(kind, question, { pictures: [photo, picture] }), withKids ? young(menu.ask.kidsDressed, picture) : false, numbers(picture, there)]);
+      const [flags, said, again, off] = await Promise.all([moderate({ picture }), ask(kind, question, { pictures: [photo, picture] }), withKids ? young(menu.ask.kidsDressed, picture) : false, numbers(picture, there).then(async (wrong) => [...wrong, ...await things(picture, want)])]);
       const no = [...flags, ...bad(complete(kind, said), QUESTIONS[kind]), ...(again !== false ? ['kidUndressed'] : []), ...off];
       if (no.length) throw Object.assign(new Refused('made', no.join(',')), { isSlip: no.every((n) => SLIPS.includes(n.split(':')[0])) });
     },

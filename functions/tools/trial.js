@@ -2,7 +2,7 @@
 //
 //   node functions/tools/trial.js build <menu folder>
 //       Puts the trial together in .looks-trial/ (never committed). The folder holds menu.json, the .jpg samples it names, and
-//       trial.json: mostCents and prices, and if wanted `models` (image, more, kids, kidsMore, check, second, young, count) and
+//       trial.json: mostCents and prices (paint, ask, and if wanted kids and count), and if wanted `models` (image, more, kids, kidsMore, check, second, young, count) and
 //       `adult: true` and `kids: true`, which switch on the questions about age and about kids, and `testers`, our own
 //       guest accounts that may run past their tries. The money in all stays the limit for them too.
 //   APP_CHECK_TOKEN=... node functions/tools/trial.js try <project> <photo.jpg> <look> <out.jpg> [kids]

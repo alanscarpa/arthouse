@@ -49,6 +49,14 @@ const person = (p) => `${p.is === 'person' ? 'a person' : `a ${p.is}`}${p.glasse
 /** `[[for one||for more]]` in a prompt: a gang of one gets company from the model, so the words fit the number. */
 export const byNumber = (prompt, n) => prompt.replace(/\[\[(.*?)\|\|(.*?)\]\]/gs, (_, one, more) => (n === 1 ? one : more));
 
+/** `<<when they hold something||when not>>` in a prompt, with `{held}` for what it is. A robe or a space suit pushes a guitar
+ *  out unless the scene itself says what the hands do with it. Goes before byNumber, so it may stand inside `[[...]]`. */
+export const byHeld = (prompt, held) => prompt.replace(/<<(.*?)\|\|(.*?)>>/gs, (_, some, none) => (held.length ? some : none)).replaceAll('{held}', () => list(held.map((h) => (/^(a|an|the|two|one) /.test(h) ? h : `the ${h}`))));
+
+/** What has to be found in the picture again, from the description: things in hands, and how many wear glasses. */
+export const thingsOf = (who) => (who?.people.length && who.people.length <= DESCRIBED
+  ? { held: [...new Set(who.people.map((p) => p.holding).filter(Boolean))], glasses: who.people.filter((p) => p.glasses).length, hands: 2 * who.people.length } : null);
+
 /** A few sentences for the prompt. `kind` is what the check of the photo saw: people, pets or null. `n` is how
  *  many people were counted in the photo, for when there is no description. */
 export function sayWho(who, kind, n = null) {
@@ -61,5 +69,7 @@ export function sayWho(who, kind, n = null) {
   if (!known) return `${n ? `Exactly ${many(n, 'person', 'people')} from the photo, each drawn once, and nobody else anywhere, near or far.` : 'The same people as in the photo, each drawn once, exactly as many as it shows and nobody else anywhere, near or far.'} Each keeps their own face, hair, skin tone, build, clothing colors, and glasses or beard only if they have them in the photo.`;
   const { people, animals } = known;
   const each = people.length > DESCRIBED ? 'Each keeps their own hair, skin tone, build and clothing colors, and glasses or beard only if they have them in the photo.' : `${people.length > 1 ? 'From left to right in the photo: ' : 'It is '}${people.map(person).join('; ')}.`;
-  return `Exactly ${many(people.length, 'person', 'people')} from the photo and nobody else anywhere, near or far. ${each} ${people.length > 1 ? 'All of them keep' : 'Keep'} the ${people.length > 1 ? 'faces they have' : 'face'} in the photo.${animals.length ? ` With them ${animalsIn(animals)} from the photo and no other animal, ${fur}.` : ''}`;
+  const seeing = people.filter((p) => p.glasses).length;
+  const some = seeing && seeing < people.length && people.length <= DESCRIBED ? ` Only ${COUNT[seeing]} of them ${seeing === 1 ? 'wears' : 'wear'} glasses, everybody else has bare eyes.` : '';
+  return `Exactly ${many(people.length, 'person', 'people')} from the photo and nobody else anywhere, near or far. ${each}${some} ${people.length > 1 ? 'All of them keep' : 'Keep'} the ${people.length > 1 ? 'faces they have' : 'face'} in the photo.${animals.length ? ` With them ${animalsIn(animals)} from the photo and no other animal, ${fur}.` : ''}`;
 }
