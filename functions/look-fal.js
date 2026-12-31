@@ -51,9 +51,10 @@ const nothing = () => sharp({ create: { width: 64, height: 64, channels: 3, back
  * picture: the terms of some makers forbid those photos, so they never go to `imageModel`.
  * `checkModel` answers the questions. `secondModel` gives the second opinion on words, `youngModel` on age;
  * without them that opinion isn't there, and photos with kids stay closed (look-check.js).
+ * `countModel` counts who is in a picture; without it nobody does.
  * `pay(cents, what)` runs before every call and throws when the money is used up (purse.js).
  */
-export function fal({ key, imageModel, more = {}, kidsModel = null, kidsMore = {}, checkModel, secondModel = null, youngModel = null, pay = async () => {}, prices = { paint: 1, ask: 1 }, log = () => {}, fetch: get = fetch }) {
+export function fal({ key, imageModel, more = {}, kidsModel = null, kidsMore = {}, checkModel, secondModel = null, youngModel = null, countModel = null, pay = async () => {}, prices = { paint: 1, ask: 1 }, log = () => {}, fetch: get = fetch }) {
   async function call(path, body, seconds) {
     let response;
     try {
@@ -130,6 +131,18 @@ export function fal({ key, imageModel, more = {}, kidsModel = null, kidsMore = {
 
     /** Who is in the photo, as look-who.js wants it. The answer goes into the prompt and nowhere else. */
     describe: (question, picture) => askFor(checkModel, 'who', question, SHAPE, { pictures: [picture] }),
+
+    /** How many of something a picture shows, by a model that draws a box around each. */
+    count: countModel && (async (what, picture) => {
+      await pay(prices.ask, 'count');
+      const { objects } = await call(countModel, { prompt: what, image_url: dataUrl(picture), preview: false }, 30);
+      const boxes = Array.isArray(objects) ? objects.map((o) => [o?.x_min, o?.y_min, o?.x_max, o?.y_max]) : null;
+      if (!boxes?.flat().every(Number.isFinite)) throw odd('no answer about how many');
+      // The same one twice is one.
+      const size = ([a, b, c, d]) => Math.max(0, c - a) * Math.max(0, d - b);
+      const same = (p, q) => { const both = size([Math.max(p[0], q[0]), Math.max(p[1], q[1]), Math.min(p[2], q[2]), Math.min(p[3], q[3])]); return both > 0.7 * (size(p) + size(q) - both); };
+      return boxes.filter((box, n) => !boxes.slice(0, n).some((other) => same(box, other))).length;
+    }),
 
     /** Anything but a plain no counts as yes. */
     young: youngModel && (async (question, picture) => {

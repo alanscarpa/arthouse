@@ -13,7 +13,7 @@ import { createChecks, blockedWord, QUESTIONS, Refused } from '../look-check.js'
 import { pretend } from '../look-maker.js';
 import { deviceMarks } from '../device.js';
 import { photoPath } from '../orders.js';
-import { readWho, sayWho } from '../look-who.js';
+import { readWho, sayWho, byNumber } from '../look-who.js';
 import { farApart, SAME_PICTURE } from '../photo.js';
 import { traced } from '../log.js';
 
@@ -30,7 +30,7 @@ const none = (kind) => Object.fromEntries(QUESTIONS[kind].map((q) => [q, false])
 
 // Every test gets a day of its own, because the cap for everyone is one counter in one database.
 let days = 0;
-function studio({ limits = {}, says = {}, flags = () => [], testers, live = false, kids = 'no', young = async () => false, describe, paint, device = null, menu = MENU, files = store() } = {}) {
+function studio({ limits = {}, says = {}, flags = () => [], testers, live = false, kids = 'no', young = async () => false, describe, count, paint, device = null, menu = MENU, files = store() } = {}) {
   let clock = Date.parse('2030-01-01T10:00:00Z') + (days += 10) * 86400_000;
   const painted = []; const asked = [];
   const maker = {
@@ -42,7 +42,7 @@ function studio({ limits = {}, says = {}, flags = () => [], testers, live = fals
   };
   const looks = createLooks({
     db, bucket: files.bucket, FieldValue, maker, device, testers, live, now: () => clock,
-    menu: async () => menu, checks: createChecks({ ask: maker.ask, moderate: maker.moderate, kids: () => kids, young: young && (async (...about) => { asked.push(['young', about]); return young(...about); }) }),
+    menu: async () => menu, checks: createChecks({ ask: maker.ask, moderate: maker.moderate, kids: () => kids, young: young && (async (...about) => { asked.push(['young', about]); return young(...about); }), count: count && (async (...about) => { asked.push(['count', about]); return count(...about); }) }),
     limits: { free: 3, perOrder: 10, perDay: 100, asksPerPerson: 20, refusalsPerPerson: 6, ...limits },
   });
   const go = async (uid, want = ASK, photo) => { const { id } = await looks.ask(uid, want); return looks.make(uid, id, photo ?? await jpeg(900, 1200)); };
@@ -448,8 +448,8 @@ test('a look that is off is not in the menu', async () => {
 test('who is in the photo, in words: the number, then everyone from left to right', () => {
   const two = readWho({ people: [ANN, BOB], animals: ['dog'] });
   assert.equal(two.young, false);
-  assert.equal(sayWho(two, 'people'), 'Exactly two people from the photo and nobody else in front. From left to right in the photo: a woman wearing glasses, the frames clearly drawn on the face, with long black curls, light brown skin, no beard, wearing mustard yellow sweater, blue jeans; a man with short wavy ginger hair, fair skin, a full beard, no glasses, wearing open denim shirt, white shirt. All of them keep the faces they have in the photo. With them one dog from the photo and no other animal, instantly recognizable by face, muzzle, ears and eyes, with fur in exactly the same light or dark colors and the same markings, with a real animal’s body.');
-  assert.match(sayWho(readWho({ people: [BOB], animals: [] }), 'people'), /^Exactly one person from the photo and nobody else in front\. It is a man with/);
+  assert.equal(sayWho(two, 'people'), 'Exactly two people from the photo and nobody else anywhere, near or far. From left to right in the photo: a woman wearing glasses, the frames clearly drawn on the face, with long black curls, light brown skin, no beard, wearing mustard yellow sweater, blue jeans; a man with short wavy ginger hair, fair skin, a full beard, no glasses, wearing open denim shirt, white shirt. All of them keep the faces they have in the photo. With them one dog from the photo and no other animal, instantly recognizable by face, muzzle, ears and eyes, with fur in exactly the same light or dark colors and the same markings, with a real animal’s body.');
+  assert.match(sayWho(readWho({ people: [BOB], animals: [] }), 'people'), /^Exactly one person from the photo and nobody else anywhere, near or far\. It is a man with/);
   assert.match(sayWho(readWho({ people: Array(9).fill(ANN), animals: [] }), 'people'), /^Exactly nine people.*Each keeps their own hair/);
   assert.doesNotMatch(sayWho(readWho({ people: [ANN], animals: ['cactus'] }), 'people'), /cactus|fur|animal/);
   assert.match(sayWho(readWho({ people: [], animals: ['dog', 'cat', 'dog'] }), 'pets'), /^Exactly two dogs and one cat from the photo/);
@@ -475,6 +475,51 @@ test('the description goes into the prompt, and nowhere else', async () => {
   assert.ok(!lines.join('').includes('ginger') && !JSON.stringify(await s.doc(id)).includes('ginger'));
   await s.go(ann, { words: 'made of $& felt', agreed: 'v1' });
   assert.match(s.painted[1].prompt, /ginger.* ASKED "made of \$& felt"/);
+});
+
+test('what someone holds and how their glasses look go along, odd or forbidden things do not', () => {
+  const say = (more) => sayWho(readWho({ people: [{ ...ANN, ...more }], animals: [] }), 'people');
+  assert.match(say({ frames: 'heart-shaped blue sunglasses', holding: 'red electric guitar' }), /wearing heart-shaped blue glasses, the frames.*blue jeans, holding the red electric guitar from the photo\./);
+  assert.match(say({ holding: 'a cactus' }), /, holding a cactus from the photo\./);
+  for (const holding of [undefined, null, 'nothing', 'a beer', 'Toy GUN', 'her phone', 'a baby', 'sign "HI"', 7, 'x'.repeat(51)]) assert.doesNotMatch(say({ holding }), /holding/, String(holding));
+  assert.match(say({ frames: 'none' }), /wearing glasses, the frames/);
+  assert.doesNotMatch(say({ glasses: false, frames: 'round gold' }), /gold/);
+});
+
+test('a prompt speaks of one person as one', () => {
+  const text = 'A [[lone rider||band of riders]] at [[noon||dusk]].';
+  assert.equal(byNumber(text, 1), 'A lone rider at noon.');
+  for (const n of [2, 7, null]) assert.equal(byNumber(text, n), 'A band of riders at dusk.');
+});
+
+test('the people in the picture are counted: one too many or too few is made again once, then thrown away', async () => {
+  const menu = { ...TOLD, looks: [{ ...TOLD.looks[0], prompt: '{who} [[ALONE||TOGETHER]]' }] };
+  const says = { before: { person: true } };
+  const run = (people, found, more = {}) => studio({ menu, says, describe: async () => ({ people, animals: [] }), count: async () => found.shift(), ...more });
+  const good = run([BOB], [1]); await good.go(person());
+  assert.match(good.painted[0].prompt, /^Exactly one person .* ALONE\n/);
+  assert.equal(good.painted.length, 1);
+  const again = run([BOB], [7, 1]); const ann = person(); await again.go(ann);
+  assert.deepEqual([again.painted.length, await again.used(ann)], [2, 1]);
+  for (const found of [[7, 7], [3, 3], [1, 0]]) {
+    const s = run([ANN, BOB], found); const bea = person();
+    lines.length = 0;
+    await assert.rejects(s.go(bea), because('made'));
+    assert.deepEqual([s.painted.length, s.files.size, await s.used(bea)], [2, 0, 0]);
+    assert.match(lines.join(''), /(strangers|missing):person \d for 2/);
+  }
+  for (const odd of [undefined, 'one', -1]) { const s = run([BOB], [odd]); await assert.rejects(s.go(person())); assert.equal(s.files.size, 0, 'no count, no picture'); }
+});
+
+test('without a description the photo itself is counted; pets get no people, and as many as there were', async () => {
+  const counted = studio({ menu: TOLD, says: { before: { person: true } }, describe: async () => null, count: async () => 3 });
+  await counted.go(person());
+  assert.match(counted.painted[0].prompt, /Exactly three people from the photo, each drawn once/);
+  const pets = (n) => studio({ menu: TOLD, says: { before: { animal: true } }, describe: async () => ({ people: [], animals: ['dog', 'dog', 'cat'] }), count: async (what) => ({ person: 0, dog: 2, cat: 1, ...n })[what] });
+  await pets({}).go(person());
+  for (const wrong of [{ person: 1 }, { dog: 3 }, { cat: 0 }]) await assert.rejects(pets(wrong).go(person()), because('made'));
+  const place = studio({ menu: TOLD, count: async () => { throw new Error('not asked'); } });
+  await place.go(person());
 });
 
 test('no description: a plainer sentence, and still a picture', async () => {

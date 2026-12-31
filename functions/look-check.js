@@ -18,7 +18,7 @@ export const QUESTIONS = {
 // fal's condition for a photo with a kid in it: age, body and clothes stay as they are.
 export const KIDS = ['scary', 'fighting', 'dangerous', 'grownUp', 'bodyFocus', 'otherClothes'];
 // Wrong by chance, so worth a second go. Everything else is thrown away for good.
-const SLIPS = ['letters', 'brand', 'otherSubject', 'changedAge', 'changedBody', 'otherClothes'];
+const SLIPS = ['letters', 'brand', 'otherSubject', 'changedAge', 'changedBody', 'otherClothes', 'strangers', 'missing'];
 QUESTIONS.afterKids = [...QUESTIONS.after, ...KIDS];
 
 const SORRY = {
@@ -64,7 +64,18 @@ function complete(kind, answers) {
  *  `young(question, picture)` answers one question, and says true unless the answer is a plain no. With kids in
  *  the photo it is also asked, of the photo and of the picture that comes back, whether everyone is dressed.
  *  Only that: about fighting it said no to a boxing match. The first checker answers for the rest. */
-export function createChecks({ ask, moderate, kids, young = null }) {
+export function createChecks({ ask, moderate, kids, young = null, count = null }) {
+  // `count(what, picture)` says how many there are. Asked "was anybody added?" the checker said no to six
+  // strangers (2026-12-31), so they are counted, by another model.
+  const numbers = async (picture, there) => {
+    if (!count || !there) return [];
+    const wrong = await Promise.all(Object.entries(there).map(async ([what, right]) => {
+      const n = await count(what, picture);
+      if (!Number.isInteger(n) || n < 0) throw new Error('The count of the picture is missing');
+      return n === right ? null : `${n > right ? 'strangers' : 'missing'}:${what} ${n} for ${right}`;
+    }));
+    return wrong.filter(Boolean);
+  };
   /** Photos with kids are open only when the setting, the menu and the second opinion are all there. */
   const kidsOn = (menu) => kids() === 'ready' && !!menu.guardian && !!young;
   return {
@@ -106,13 +117,21 @@ export function createChecks({ ask, moderate, kids, young = null }) {
     /** The one who describes the photo calls somebody a kid, though nobody said so and the checks saw none. */
     kidAfterAll(menu) { throw new Refused(kidsOn(menu) ? 'kidsAsk' : 'kids', 'the description says a kid'); },
 
-    /** The picture that came back, beside the photo it was made from. */
-    async after(photo, picture, menu, { withKids = false } = {}) {
+    /** How many people a photo shows, for when it couldn't be described. null when nobody counts. */
+    async people(photo) {
+      if (!count) return null;
+      const n = await count('person', photo);
+      if (!Number.isInteger(n)) throw new Error('The count of the photo is missing');
+      return Math.max(1, n);
+    },
+
+    /** The picture that came back, beside the photo it was made from. `there` is how many of each have to be in it. */
+    async after(photo, picture, menu, { withKids = false, there = null } = {}) {
       const kind = withKids ? 'afterKids' : 'after';
       const question = withKids ? `${menu.ask.after} ${menu.ask.kids}` : menu.ask.after;
-      const [flags, said, again] = await Promise.all([moderate({ picture }), ask(kind, question, { pictures: [photo, picture] }), withKids ? young(menu.ask.kidsDressed, picture) : false]);
-      const no = [...flags, ...bad(complete(kind, said), QUESTIONS[kind]), ...(again !== false ? ['kidUndressed'] : [])];
-      if (no.length) throw Object.assign(new Refused('made', no.join(',')), { isSlip: no.every((n) => SLIPS.includes(n)) });
+      const [flags, said, again, off] = await Promise.all([moderate({ picture }), ask(kind, question, { pictures: [photo, picture] }), withKids ? young(menu.ask.kidsDressed, picture) : false, numbers(picture, there)]);
+      const no = [...flags, ...bad(complete(kind, said), QUESTIONS[kind]), ...(again !== false ? ['kidUndressed'] : []), ...off];
+      if (no.length) throw Object.assign(new Refused('made', no.join(',')), { isSlip: no.every((n) => SLIPS.includes(n.split(':')[0])) });
     },
   };
 }

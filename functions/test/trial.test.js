@@ -263,3 +263,12 @@ test('the text people say yes to has to name everyone who gets the photo', () =>
   assert.deepEqual(unnamed(text, ['m', 'fal-ai/nano-banana-2/edit']), ['Google']);
   assert.deepEqual(unnamed('fal draws it.', ['m']), ['OpenAI', 'Thorn']);
 });
+
+test('fal: people are counted by the boxes around them, the same box twice is one, and an odd answer is a failure', async () => {
+  const box = (x, more = {}) => ({ x_min: x, y_min: 0.1, x_max: x + 0.1, y_max: 0.9, ...more }); const calls = []; const paid = []; let objects;
+  const maker = fal({ key: 'k', imageModel: 'm', checkModel: 'c', countModel: 'fal-ai/eyes/detect', prices: PRICES, pay: async (cents) => { paid.push(cents); }, fetch: async (url, { body }) => { calls.push([url, JSON.parse(body)]); return answer({ objects }); } });
+  for (const [found, n] of [[[], 0], [[box(0.1)], 1], [[box(0.1), box(0.11), box(0.5)], 2], [[box(0.1), box(0.17)], 2]]) { objects = found; assert.equal(await maker.count('person', Buffer.from('x')), n); }
+  assert.deepEqual([calls[0][0], calls[0][1].prompt, calls[0][1].preview, paid.length], ['https://fal.run/fal-ai/eyes/detect', 'person', false, 4]);
+  for (const odd of [undefined, null, 'one', [{}], [box(0.1, { x_max: '1' })]]) { objects = odd; await assert.rejects(maker.count('person', Buffer.from('x')), refused(502)); }
+  assert.equal(fal({ key: 'k', imageModel: 'm', checkModel: 'c' }).count, null);
+});

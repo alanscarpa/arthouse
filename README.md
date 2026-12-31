@@ -97,6 +97,7 @@ Someone's own photo, made into art by an AI, then hung and printed like any othe
 - **Who is in it, in words** (`look-who.js`): the model that draws invents strangers and mixes up beards and glasses unless the prompt says how many people there are and what each looks like. So the checker describes the photo in a fixed form just before, and it goes where a prompt says `{who}`. Used once, never logged or stored. An answer with anything odd in it is dropped, and a plainer sentence takes its place. If it calls somebody a kid whom nobody mentioned, the photo is treated as one with kids.
 - **What may change with a kid in it:** fal allows no change to a kid's clothes, body or age. So a look for kids keeps the clothes from the photo: no robe, cape, crown or space suit.
 - **Who gets the photo:** the text people say yes to has to name fal, OpenAI (fal's check for abuse) and Thorn (fal's comparison with known abuse pictures), or no look is made.
+- **Only who is in the photo:** the prompt says how many people there are, `[[for one||for more]]` in it fits the words to the number, and what someone holds and their glasses go along. Then a model that draws a box around each person counts them in the picture (`LOOK_COUNT_MODEL`), and each kind of animal. One too many or too few: made once more, then thrown away. No count, no picture. A place without people or pets isn't counted.
 - **Every check is asked twice,** of two different models: a photo and a result by the checker and by a model made to spot nudity, words by two checkers, age by the checker and by a model that is asked nothing else. One yes from either is a no from us, and a check that breaks stops the picture.
 - **App:** `LookStudio.swift` talks to the server, `LookView.swift` has the screens and the cards.
 - **The cards** on top of the shop are samples and all lead to the same place: add a photo, then pick a look (or type one, or leave the photo as it is). Which card was tapped only goes into the count `look_card_opened`. Nothing is sent, made or taken off the tries before they pick.
@@ -117,6 +118,7 @@ To switch it on: set the secrets `FAL_KEY` and `DEVICE_KEY`, take the `//` off t
 | `LOOK_MODEL`, `LOOK_MODEL_MORE` | FLUX.3 Klein, `{}` | Which model on fal makes them, and settings that go along as JSON, like `{"num_inference_steps":40}` |
 | `LOOK_KIDS_MODEL`, `LOOK_KIDS_MODEL_MORE` | Qwen Image Edit, `{}` | The same for photos with kids. Never FLUX.3: its maker’s terms forbid photos of anyone under 18, so the code refuses to send one there. `fal-ai/nano-banana-2/edit`, by Google, is the one fal's support names for these photos: 12 cents, made at 2K. The text people say yes to then has to name Google, or no look is made |
 | `LOOK_CHECK_MODEL`, `LOOK_SECOND_MODEL`, `LOOK_YOUNG_MODEL` | see `looks-index.js` | Which ones check. The first is empty and has to be picked, and it can't be the same as the second. None is OpenAI's |
+| `LOOK_COUNT_MODEL` | `fal-ai/moondream3-preview/detect` | Counts people and animals in the picture. `count` in `trial.json` |
 | `LOOK_KIDS` | `no` | `ready` allows photos with kids, with the looks for them only. Also needs `guardian` in the menu |
 | `LOOKS_FREE`, `LOOKS_PER_ORDER` | 3, 10 | Tries for everyone, and more for each paid order |
 | `LOOKS_PER_DAY` | 100 | Everyone together. This is the spending cap: at 80% and at the end it logs an error with `alert: looks-cap` |
@@ -130,7 +132,7 @@ A reported picture logs an error with `alert: look-reported`. Someone has to loo
 
 A trial that goes online without the shop, orders, the printer or any of their keys. It runs whichever models its `trial.json` names (without any, the ones it started with), with a fixed amount of money that never fills up again (`purse.js`), and answers only a phone whose App Check debug token is registered. Photos with kids are refused and nobody is asked their age, unless `trial.json` says `"adult": true` and `"kids": true`. It has a database of its own, `looks`, and leaves the rules and data of version 1 alone.
 
-fal retires models without warning: the catalog still lists them, a call gets a 410. On 2026-12-30 that hit `fal-ai/x-ailab/nsfw` and `nvidia/nemotron-3-5-super`, vision and text. One checker, `nvidia/nemotron-3-nano-omni/vision`, still answers, so in the trial `check` and `second` are the same. Then "Your idea" is off, because words need two different ones. Tried on known pictures, it refused or flagged a painted nude and two painted children, but **missed strangers and letters in every bad picture** (3 of 3 and 2 of 2). Look at a picture before it is printed. Before launch: a second checker, one that sees strangers and letters, and a pick for `LOOK_CHECK_MODEL`, which `looks-index.js` leaves empty on purpose.
+fal retires models without warning: the catalog still lists them, a call gets a 410. On 2026-12-30 that hit `fal-ai/x-ailab/nsfw` and `nvidia/nemotron-3-5-super`, vision and text. One checker, `nvidia/nemotron-3-nano-omni/vision`, still answers, so in the trial `check` and `second` are the same. Then "Your idea" is off, because words need two different ones. Tried on known pictures, it refused or flagged a painted nude and two painted children, but **missed strangers and letters in every bad picture** (3 of 3 and 2 of 2). On 2026-12-31 it let six strangers through again, so people are now counted by another model. **How well that counts in a painting or a comic isn't tried yet: do that with old pictures before a deploy.** Look at a picture before it is printed. Before launch: a second checker, one that sees letters, and a pick for `LOOK_CHECK_MODEL`, which `looks-index.js` leaves empty on purpose.
 
 ```sh
 # 1. Look first. All of this only reads.
@@ -166,7 +168,7 @@ cd functions && npm ci && cd ../rules-test && npm ci && cd ..
 firebase emulators:exec --project demo-arthouse --only firestore,storage "npm --prefix functions test && node --test rules-test/rules.test.js"
 ```
 
-Stripe, the printer and the file store are stand-ins; the database is the real emulator. 110 server tests and 12 rules tests pass (2026-12-30). firebase-tools 16 needs Java 25; version 15 runs on 21.
+Stripe, the printer and the file store are stand-ins; the database is the real emulator. 116 server tests and 12 rules tests pass (2026-12-31). firebase-tools 16 needs Java 25; version 15 runs on 21.
 
 ## Logs
 

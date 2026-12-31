@@ -31,6 +31,7 @@ const LOOK_KIDS_MODEL_MORE = defineString('LOOK_KIDS_MODEL_MORE', { default: '{}
 const LOOK_CHECK_MODEL = defineString('LOOK_CHECK_MODEL', { default: '' }); // look-fal.js says what these do. fal retired the one we had, so this has to be picked
 const LOOK_SECOND_MODEL = defineString('LOOK_SECOND_MODEL', { default: 'nvidia/nemotron-3-nano-omni/vision' });
 const LOOK_YOUNG_MODEL = defineString('LOOK_YOUNG_MODEL', { default: 'fal-ai/moondream3-preview/query' });
+const LOOK_COUNT_MODEL = defineString('LOOK_COUNT_MODEL', { default: 'fal-ai/moondream3-preview/detect' });
 const LOOK_KIDS = defineString('LOOK_KIDS', { default: 'no' }); // ready: photos with kids too, when the menu has `guardian`
 const LOOKS_FREE = defineInt('LOOKS_FREE', { default: 3 });
 const LOOKS_PER_ORDER = defineInt('LOOKS_PER_ORDER', { default: 10 });
@@ -46,7 +47,7 @@ function getLooks() {
   if (looksOnce) return looksOnce;
   const which = LOOKS.value();
   if (!['off', 'pretend', 'fal'].includes(which)) throw new HttpError(500, 'Something went wrong on our side', { detail: `LOOKS is "${which}"` });
-  if (which === 'fal' && ![LOOK_MODEL, LOOK_KIDS_MODEL, LOOK_CHECK_MODEL, LOOK_SECOND_MODEL, LOOK_YOUNG_MODEL].every((m) => m.value())) throw new HttpError(500, 'Something went wrong on our side', { detail: 'one of the LOOK_ models is empty' });
+  if (which === 'fal' && ![LOOK_MODEL, LOOK_KIDS_MODEL, LOOK_CHECK_MODEL, LOOK_SECOND_MODEL, LOOK_YOUNG_MODEL, LOOK_COUNT_MODEL].every((m) => m.value())) throw new HttpError(500, 'Something went wrong on our side', { detail: 'one of the LOOK_ models is empty' });
   if (which === 'fal' && LOOK_CHECK_MODEL.value() === LOOK_SECOND_MODEL.value()) throw new HttpError(500, 'Something went wrong on our side', { detail: 'the two checkers have to be different models' });
   const live = SELLING.value() === 'live';
   if (live && which === 'pretend') throw new HttpError(500, 'Something went wrong on our side', { detail: 'LOOKS is pretend while SELLING is live' });
@@ -54,7 +55,7 @@ function getLooks() {
     ? fal({
       key: FAL_KEY.value().trim(), imageModel: LOOK_MODEL.value(), more: JSON.parse(LOOK_MODEL_MORE.value()),
       kidsModel: LOOK_KIDS_MODEL.value(), kidsMore: JSON.parse(LOOK_KIDS_MODEL_MORE.value()),
-      checkModel: LOOK_CHECK_MODEL.value(), secondModel: LOOK_SECOND_MODEL.value(), youngModel: LOOK_YOUNG_MODEL.value(),
+      checkModel: LOOK_CHECK_MODEL.value(), secondModel: LOOK_SECOND_MODEL.value(), youngModel: LOOK_YOUNG_MODEL.value(), countModel: LOOK_COUNT_MODEL.value(),
       log: (fields) => log.info('fal answered', fields),
     })
     : pretend();
@@ -70,7 +71,7 @@ function getLooks() {
   looksOnce = createLooks({
     db: getFirestore(), bucket: getStorage().bucket(), FieldValue, maker, live,
     menu: async () => (which === 'off' ? null : read()),
-    checks: createChecks({ ask: maker.ask, moderate: maker.moderate, young: maker.young, kids: () => LOOK_KIDS.value() }),
+    checks: createChecks({ ask: maker.ask, moderate: maker.moderate, young: maker.young, count: maker.count, kids: () => LOOK_KIDS.value() }),
     limits: { free: LOOKS_FREE.value(), perOrder: LOOKS_PER_ORDER.value(), perDay: LOOKS_PER_DAY.value(), asksPerPerson: LOOK_ASKS_PER_PERSON.value(), refusalsPerPerson: LOOK_REFUSALS_PER_PERSON.value() },
     testers: LOOK_TESTERS.value().split(',').map((id) => id.trim()).filter(Boolean),
     device: DEVICE_KEY_ID.value() ? deviceMarks({ key: DEVICE_KEY.value(), keyId: DEVICE_KEY_ID.value(), team: APPLE_TEAM.value(), live: true }) : null,

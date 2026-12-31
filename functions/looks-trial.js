@@ -42,12 +42,12 @@ function getLooks() {
   const db = getFirestore(getApp(), 'looks');
   const { mostCents, prices, models = OLD, kids, testers } = money();
   const maker = fal({
-    key: FAL_KEY.value().trim(), imageModel: models.image, more: models.more, kidsModel: models.kids, kidsMore: models.kidsMore, checkModel: models.check, secondModel: models.second, youngModel: models.young,
+    key: FAL_KEY.value().trim(), imageModel: models.image, more: models.more, kidsModel: models.kids, kidsMore: models.kidsMore, checkModel: models.check, secondModel: models.second, youngModel: models.young, countModel: models.count,
     pay: createPurse({ db, most: mostCents }), prices, log: (fields) => log.info('fal answered', fields),
   });
   once = createLooks({
     db, bucket: chunks(db), FieldValue, maker, live: false, device: null, testers, menu: async () => menu(),
-    checks: createChecks({ ask: maker.ask, moderate: maker.moderate, young: maker.young, kids: () => (kids === true ? 'ready' : 'no') }),
+    checks: createChecks({ ask: maker.ask, moderate: maker.moderate, young: maker.young, count: maker.count, kids: () => (kids === true ? 'ready' : 'no') }),
     limits: { free: 50, perOrder: 0, perDay: 50, asksPerPerson: 80, refusalsPerPerson: 25 },
   });
   return once;
