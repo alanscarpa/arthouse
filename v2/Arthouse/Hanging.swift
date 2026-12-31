@@ -83,6 +83,11 @@ final class Hanging: ObservableObject {
     }
 
     var isSet: Bool { subjects.count > 1 }
+    /// What it's called in something they send to somebody else, where "your photo" would be the wrong person's.
+    var sharedName: String {
+        guard !isSet, let one = subjects.first else { return "A set of \(subjects.count)" }
+        return one.art?.title ?? one.look ?? "My photo"
+    }
     var name: String { isSet ? "Set of \(["zero", "one", "two", "three", "four", "five", "six"][min(subjects.count, 6)])" : subjects.first?.name ?? "" }
 
     /// Puts another version of the same photo in its place, like a restyled one, before the wall and

@@ -117,7 +117,7 @@ struct BuyView: View {
             if hanging.product.kind == .framed { frames.padding(.top, 14) }
             if let look { again(look).padding(.top, 14) }
             HStack(spacing: 8) {
-                AskButton(prints: prints, name: hanging.isSet ? "This set" : hanging.name, product: hanging.product) { IconLabel(icon: "bubble.left.fill", words: "Ask the roommate") }
+                ShareButton(prints: prints, name: hanging.sharedName, product: hanging.product)
                     .buttonStyle(BigButton(kind: .tile))
                 if let art {
                     Button(gallery.isSaved(art) ? "Unsave" : "Save", systemImage: gallery.isSaved(art) ? "heart.fill" : "heart") { gallery.toggleSaved(art) }

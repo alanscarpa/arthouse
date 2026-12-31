@@ -5,7 +5,6 @@ struct ShopView: View {
     let openDeck: @MainActor () -> Void
     @EnvironmentObject private var looks: LookStudio
     @State private var picking = false
-    @State private var look: String?
     @State private var start: LookStart?
     @State private var kept: LookStudio.Kept?
     @State private var trouble: String?
@@ -56,7 +55,7 @@ struct ShopView: View {
             switch result {
             case .success(let picture):
                 Track.event(.photoPicked, ["place": "card"])
-                start = LookStart(photo: picture, look: look)
+                start = LookStart(photo: picture, isForLook: true)
             case .failure(let error): trouble = error.localizedDescription
             }
         }
@@ -112,7 +111,6 @@ struct ShopView: View {
         let all = gallery.browse
         LookCards(pick: { look in
             Track.event(.lookCardOpened, ["look": look])
-            self.look = look
             picking = true
         }, openKept: { kept = $0 })
         if let first = all.first { ArtRowView(row: first, show: { show($0, from: first.id) }, openSet: openSet) }

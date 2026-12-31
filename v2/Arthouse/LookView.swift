@@ -6,10 +6,11 @@ import SwiftUI
 // MARK: - The cards on top of the shop
 
 /// A dog, and next to it the dog as a king. Swipes on to the next one. Which ones comes from the server.
-/// After their first picture, the first card is their own.
+/// After their first picture, the first card is their own. A sample only shows what can come out: every
+/// one leads to the same place, and they pick the look there.
 struct LookCards: View {
     @EnvironmentObject private var studio: LookStudio
-    /// Tapped a sample: pick a photo for this look.
+    /// Tapped a sample: pick a photo, then a look. Which sample is only for the count.
     let pick: @MainActor (_ look: String) -> Void
     let openKept: @MainActor (LookStudio.Kept) -> Void
     @State private var at: String?
@@ -39,7 +40,7 @@ struct LookCards: View {
         let free = studio.left ?? menu.free ?? 0
         var cards = menu.cards.map { card -> Face in
             let name = menu.looks.first { $0.id == card.look }?.name ?? ""
-            return Face(id: card.id, before: card.before, after: card.after, name: name, headline: card.headline, line: free > 0 ? "Your photo as art, \(free) free" : "Your photo as art", button: card.button, beforeFocus: card.beforeFocus, look: card.look)
+            return Face(id: card.id, before: card.before, after: card.after, name: name, headline: card.headline, line: "Pick from \(menu.looks.count) looks" + (free > 0 ? ", \(free) free" : ""), button: card.button, beforeFocus: card.beforeFocus, look: card.look)
         }
         #if DEBUG
         if cards.isEmpty { cards = Face.samples } // until the server has its own
@@ -94,7 +95,7 @@ extension LookCards.Face {
     static var samples: [LookCards.Face] {
         func one(_ photo: String, _ look: String, _ name: String, _ headline: String, _ shows: LookFocus = LookFocus(x: 0.42, y: 0.7, wide: 0.78)) -> LookCards.Face? {
             guard let before = Bundle.main.url(forResource: "sample-\(photo)-a", withExtension: "jpg"), let after = LookMenu.sample(look) else { return nil }
-            return LookCards.Face(id: look, before: before, after: after, name: name, headline: headline, line: "Your photo as art, 3 free", button: "Use my pic", beforeFocus: shows, look: look)
+            return LookCards.Face(id: look, before: before, after: after, name: name, headline: headline, line: "Pick from \(LookMenu.practice.looks.count) looks, 3 free", button: "Use my pic", beforeFocus: shows, look: look)
         }
         return [
             one("dog", "royal", "Royal portrait", "Always knew it."),
@@ -297,11 +298,12 @@ struct Tries: View {
 
 // MARK: - From a photo to a print
 
-/// A photo to do something with, and the look they already chose, if any.
+/// A photo to do something with. Never with a look: they pick that on the next screen, and nothing is made before.
 struct LookStart: Identifiable {
     let id = UUID()
     let photo: Picture
-    var look: String?
+    /// They came to have art made (a card on top of the shop), so the looks come first.
+    var isForLook = false
     /// Opened from "Your pic is ready": no new photo.
     var isBack = false
     /// One they made before: opens on the wall.
@@ -391,7 +393,6 @@ struct LookFlow: View {
             hasBegun = true
             if let made = start.made { return hang(made) }
             if !start.isBack { Track.screen(.looks) }
-            if studio.isOn, job == nil, let look = studio.menu?.looks.first(where: { $0.id == start.look }) { choose(.ready(look)) }
         }
         .onDisappear { studio.isWatched = false }
         .onChange(of: isAskedAboutKids, initial: true) { _, asked in
@@ -494,30 +495,45 @@ struct LookFlow: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
                     Button("Close", systemImage: "chevron.left") { dismiss() }.labelStyle(.iconOnly).buttonStyle(Pill())
-                    Text("Your pic").headline(34)
-                }
-                Button { Track.event(.lookLeft, ["kind": "as-is"]); hangAsIs() } label: {
-                    HStack(spacing: 16) {
-                        Image(decorative: photo.shown, scale: 1).resizable().scaledToFit().frame(maxWidth: 112, maxHeight: 112)
-                            .shadow(color: .black.opacity(0.25), radius: 5, y: 4)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Leave it as is").font(.gabarito(22, .black))
-                            Text("Straight to sizes").font(.gabarito(17)).foregroundStyle(Look.quiet)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.system(size: 18, weight: .black))
+                    Text(looksFirst ? "Pick a look" : "Your pic").headline(34).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    if looksFirst {
+                        Image(decorative: photo.shown, scale: 1).resizable().scaledToFit().frame(maxWidth: 64, maxHeight: 64)
+                            .shadow(color: .black.opacity(0.25), radius: 4, y: 3)
                     }
-                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .padding(.top, 18)
-                if studio.offer != nil { looks }
+                if looksFirst {
+                    looks
+                    asIs.padding(.top, 26)
+                } else {
+                    asIs.padding(.top, 18)
+                    if studio.offer != nil { looks }
+                }
             }
             .padding(Look.side)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Look.page)
         .foregroundStyle(Look.ink)
+    }
+
+    private var looksFirst: Bool { start.isForLook && studio.offer != nil }
+
+    private var asIs: some View {
+        Button { Track.event(.lookLeft, ["kind": "as-is"]); hangAsIs() } label: {
+            HStack(spacing: 16) {
+                Image(decorative: photo.shown, scale: 1).resizable().scaledToFit().frame(maxWidth: 112, maxHeight: 112)
+                    .shadow(color: .black.opacity(0.25), radius: 5, y: 4)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(looksFirst ? "Or leave it as is" : "Leave it as is").font(.gabarito(22, .black))
+                    Text("Straight to sizes").font(.gabarito(17)).foregroundStyle(Look.quiet)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 18, weight: .black))
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     /// With kids in the photo, only the looks made for that.
@@ -527,11 +543,11 @@ struct LookFlow: View {
 
     @ViewBuilder private var looks: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Or go wild").headline(26)
+            if looksFirst { Text("Tap one and we make it.").font(.gabarito(17)).foregroundStyle(Look.quiet) } else { Text("Or pick a look").headline(26) }
             Spacer()
             Tries()
         }
-        .padding(.top, 26)
+        .padding(.top, looksFirst ? 14 : 26)
         .padding(.bottom, 12)
         if hasKids == true {
             Text("These are the ones for photos with kids.").font(.gabarito(17)).foregroundStyle(Look.quiet).padding(.bottom, 12)

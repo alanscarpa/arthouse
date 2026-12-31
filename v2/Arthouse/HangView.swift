@@ -50,7 +50,7 @@ struct HangView: View {
             Spacer()
             if session.hung {
                 Button { Task { await matchRoom() } } label: { Label("Match my room", systemImage: "eyedropper") }
-                Button("Send a picture", systemImage: "square.and.arrow.up") { Task { await share() } }.labelStyle(.iconOnly)
+                Button("Share", systemImage: "square.and.arrow.up") { Task { await share() } }.labelStyle(.iconOnly)
                 Button("Hang again", systemImage: "arrow.counterclockwise") { session.takeDown() }.labelStyle(.iconOnly)
             }
         }

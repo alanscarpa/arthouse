@@ -155,10 +155,8 @@ struct WallScreen: View {
                     Button(gallery.isSaved(piece) ? "Unsave" : "Save", systemImage: gallery.isSaved(piece) ? "heart.fill" : "heart") { save(piece) }
                         .buttonStyle(IconButton(on: gallery.isSaved(piece)))
                 }
-                AskButton(prints: (isSet ? art : [piece]).map { OnWall($0) }, name: isSet ? "This set" : piece.title, product: product) {
-                    IconLabel(icon: "bubble.left.fill", words: "Ask the roommate")
-                }
-                .buttonStyle(IconButton())
+                ShareButton(prints: (isSet ? art : [piece]).map { OnWall($0) }, name: isSet ? "A set of \(art.count)" : piece.title, product: product)
+                    .buttonStyle(IconButton())
                 Button(busy ? "One moment…" : shop.isOpen ? "Get it" : "Pick a size") { make { buying = $0 } }.buttonStyle(BigButton()).disabled(busy)
             }
         }
@@ -298,43 +296,42 @@ struct WallScreen: View {
     }
 }
 
-struct IconLabel: View {
-    let icon: String
-    let words: String
-    var body: some View { Label(words, systemImage: icon) }
-}
-
-/// Sends a picture of the art on the wall to someone, with a question.
-struct AskButton<Face: View>: View {
+/// Shares a picture of the art on the wall, with its name.
+struct ShareButton: View {
     @EnvironmentObject private var gallery: Gallery
     @Environment(\.displayScale) private var scale
     let prints: [OnWall]
     let name: String
     let product: Product
-    @ViewBuilder let face: () -> Face
-    @State private var asking: Asking?
+    @State private var shared: Shot?
 
-    private struct Asking: Identifiable {
+    private struct Shot: Identifiable {
         let id = UUID()
         let image: UIImage
     }
 
     var body: some View {
-        Button { ask() } label: { face() }
-            .sheet(item: $asking) { ShareSheet(items: [$0.image, "\(name) for our wall. Yep or nope?"], kind: "ask").presentationDetents([.medium, .large]) }
+        Button("Share", systemImage: "square.and.arrow.up") { share() }
+            .sheet(item: $shared) { ShareSheet(items: [$0.image, "\(name), on a wall in Arthouse."], kind: "ask").presentationDetents([.medium, .large]) }
     }
 
-    private func ask() {
+    private func share() {
         let card = VStack(spacing: 0) {
             Stage(room: gallery.room, prints: prints, product: product).frame(width: 390, height: 420)
-            Text("\(name) for our wall. Yep or nope?").font(.gabarito(24, .extraBold)).foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(18).background(Look.blue)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(name).font(.gabarito(24, .extraBold)).lineLimit(1).minimumScaleFactor(0.6)
+                Spacer(minLength: 0)
+                Text("Arthouse").font(.gabarito(18, .bold)).fixedSize()
+            }
+            .foregroundStyle(.white)
+            .padding(18)
+            .background(Look.blue)
         }
         .frame(width: 390)
         let renderer = ImageRenderer(content: card)
         renderer.scale = max(scale, 2)
-        guard let image = renderer.uiImage else { return PhoneLog.fail("picture for the roommate not drawn") }
-        asking = Asking(image: image)
+        guard let image = renderer.uiImage else { return PhoneLog.fail("share picture not drawn") }
+        shared = Shot(image: image)
     }
 }
 
