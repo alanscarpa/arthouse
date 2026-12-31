@@ -30,7 +30,7 @@ const none = (kind) => Object.fromEntries(QUESTIONS[kind].map((q) => [q, false])
 
 // Every test gets a day of its own, because the cap for everyone is one counter in one database.
 let days = 0;
-function studio({ limits = {}, says = {}, flags = () => [], kids = 'no', young = async () => false, describe, paint, device = null, menu = MENU, files = store() } = {}) {
+function studio({ limits = {}, says = {}, flags = () => [], testers, live = false, kids = 'no', young = async () => false, describe, paint, device = null, menu = MENU, files = store() } = {}) {
   let clock = Date.parse('2030-01-01T10:00:00Z') + (days += 10) * 86400_000;
   const painted = []; const asked = [];
   const maker = {
@@ -41,7 +41,7 @@ function studio({ limits = {}, says = {}, flags = () => [], kids = 'no', young =
     moderate: async (about) => { asked.push(['moderate', about]); return flags(about); },
   };
   const looks = createLooks({
-    db, bucket: files.bucket, FieldValue, maker, device, live: false, now: () => clock,
+    db, bucket: files.bucket, FieldValue, maker, device, testers, live, now: () => clock,
     menu: async () => menu, checks: createChecks({ ask: maker.ask, moderate: maker.moderate, kids: () => kids, young: young && (async (...about) => { asked.push(['young', about]); return young(...about); }) }),
     limits: { free: 3, perOrder: 10, perDay: 100, asksPerPerson: 20, refusalsPerPerson: 6, ...limits },
   });
@@ -94,6 +94,28 @@ test('three tries, then none, then ten more for a print, gone again with a refun
   await assert.rejects(s.looks.ask(ann, ASK), refused(402), 'an order from the other mode does not count');
   await order.update({ status: 'checkout', live: false });
   await assert.rejects(s.looks.ask(ann, ASK), refused(402), 'nor does an unpaid one');
+});
+
+test('our own test account runs past its tries, and past nothing else', async () => {
+  const ann = person(); const bea = person();
+  const s = studio({ testers: [ann], limits: { free: 1, perDay: 3 } });
+  assert.equal((await s.go(ann)).left, 0);
+  assert.equal((await s.go(ann)).left, 0, 'past the last one, and it says so');
+  assert.equal((await s.looks.menu(ann, (f) => f)).left, 0);
+  await s.go(bea);
+  await assert.rejects(s.looks.ask(bea, ASK), refused(402), 'somebody else is out');
+  await assert.rejects(s.looks.ask(bea, { ...ASK, tester: true, testers: [bea], premium: true }), refused(402), 'and saying so does not help');
+  await assert.rejects(s.go(ann), refused(503), 'the cap for everyone holds');
+  assert.equal(s.painted.length, 3);
+
+  const few = studio({ testers: [ann], limits: { asksPerPerson: 2 } });
+  await few.looks.ask(ann, ASK); await few.looks.ask(ann, ASK);
+  await assert.rejects(few.looks.ask(ann, ASK), refused(429), 'so does the daily limit');
+
+  const cy = person();
+  const selling = studio({ testers: [cy], live: true, limits: { free: 1 } });
+  await selling.go(cy);
+  await assert.rejects(selling.looks.ask(cy, ASK), refused(402), 'with real selling on there are no test accounts');
 });
 
 test('two at once on the last try: one gets it', async () => {

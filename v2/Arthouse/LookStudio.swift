@@ -151,7 +151,11 @@ final class LookStudio: ObservableObject {
             switch self {
             case .refused(let words): return words
             case .asksAboutKids: return "Is somebody in this photo under 18?"
-            case .noTries: return "You’re out of tries. A print gets you more."
+            case .noTries:
+                #if DEBUG
+                if PremiumTest.shared.isOn { return "The server counts for itself, and you’re out of tries there. It doesn’t know this phone as a test phone yet." }
+                #endif
+                return "You’re out of tries. A print gets you more."
             case .lost: return "The connection dropped. If it was finished, you still have your try. Give it another go."
             }
         }
@@ -161,7 +165,17 @@ final class LookStudio: ObservableObject {
     private struct State: Decodable { let status: String; let left: Int }
 
     @Published private(set) var menu: LookMenu?
-    @Published private(set) var left: Int?
+    /// The tries they have left, as the server counts them.
+    @Published private var counted: Int?
+    /// The one place everything asks how many tries are left.
+    var left: Int? {
+        #if DEBUG
+        // As after a print: more tries that don't run out. The server isn't told, and goes by its own list of
+        // test accounts (functions/looks.js). Its limits on money and per day hold either way.
+        if PremiumTest.shared.isOn, let counted { return counted + max(menu?.perOrder ?? 0, 10) }
+        #endif
+        return counted
+    }
     @Published private(set) var job: Job?
     /// Newest first.
     @Published private(set) var kept: [Kept] = []
@@ -317,7 +331,7 @@ final class LookStudio: ObservableObject {
         do {
             let new = try JSONDecoder().decode(LookMenu.self, from: try await Backend.call("GET", "v1/looks", function: "looks"))
             menu = new
-            left = new.left
+            counted = new.left
             whyOff = "The server hasn’t switched them on."
         } catch {
             whyOff = "\((error as? LocalizedError)?.errorDescription ?? "No answer.") \(LogText.reason(error))"
@@ -350,7 +364,7 @@ final class LookStudio: ObservableObject {
         do {
             let asked = try JSONDecoder().decode(Asked.self, from: try await Backend.call("POST", "v1/looks", function: "looks", json: want, timeout: 60))
             let state = try await send(jpeg, to: asked.id, device: device)
-            left = state.left
+            counted = state.left
             let bytes = try await Backend.call("GET", "v1/looks/\(asked.id)/picture", function: "looks", timeout: 60)
             let name = choice.name
             let picture = try await Task.detached(priority: .userInitiated) { () throws -> Picture in
@@ -366,7 +380,7 @@ final class LookStudio: ObservableObject {
             Track.event(.lookRefused, ["kind": "rules", "look": lookID(choice)])
             throw Trouble.refused(words)
         } catch Backend.Failure.said(let status, _, _) where status == 402 {
-            left = 0
+            counted = 0
             Track.event(.lookRefused, ["kind": "tries", "look": lookID(choice)])
             throw Trouble.noTries
         } catch Backend.Failure.said(let status, _, let reason) where status == 428 {

@@ -37,6 +37,7 @@ const LOOKS_PER_ORDER = defineInt('LOOKS_PER_ORDER', { default: 10 });
 const LOOKS_PER_DAY = defineInt('LOOKS_PER_DAY', { default: 100 }); // everyone together: this is the spending cap
 const LOOK_ASKS_PER_PERSON = defineInt('LOOK_ASKS_PER_PERSON', { default: 20 }); // a day, whatever comes of it
 const LOOK_REFUSALS_PER_PERSON = defineInt('LOOK_REFUSALS_PER_PERSON', { default: 6 });
+const LOOK_TESTERS = defineString('LOOK_TESTERS', { default: '' }); // IDs of our own guest accounts, with commas. They run past their tries, never with SELLING=live
 const DEVICE_KEY_ID = defineString('DEVICE_KEY_ID', { default: '' }); // empty: free tries follow the guest account only
 const APPLE_TEAM = defineString('APPLE_TEAM', { default: '98E8SVTQ29' });
 
@@ -71,6 +72,7 @@ function getLooks() {
     menu: async () => (which === 'off' ? null : read()),
     checks: createChecks({ ask: maker.ask, moderate: maker.moderate, young: maker.young, kids: () => LOOK_KIDS.value() }),
     limits: { free: LOOKS_FREE.value(), perOrder: LOOKS_PER_ORDER.value(), perDay: LOOKS_PER_DAY.value(), asksPerPerson: LOOK_ASKS_PER_PERSON.value(), refusalsPerPerson: LOOK_REFUSALS_PER_PERSON.value() },
+    testers: LOOK_TESTERS.value().split(',').map((id) => id.trim()).filter(Boolean),
     device: DEVICE_KEY_ID.value() ? deviceMarks({ key: DEVICE_KEY.value(), keyId: DEVICE_KEY_ID.value(), team: APPLE_TEAM.value(), live: true }) : null,
   });
   return looksOnce;

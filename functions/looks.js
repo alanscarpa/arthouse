@@ -61,7 +61,7 @@ export async function cleanPhoto(bytes) {
   }
 }
 
-export function createLooks({ db, bucket, maker, checks, menu, limits, device = null, live, now = Date.now, FieldValue }) {
+export function createLooks({ db, bucket, maker, checks, menu, limits, testers = [], device = null, live, now = Date.now, FieldValue }) {
   const looks = db.collection('looks');
   const day = () => new Date(now()).toISOString().slice(0, 10);
   const triesRef = (uid) => db.doc(`tries/${uid}`);
@@ -85,6 +85,11 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
     const [most, tries] = await Promise.all([allowed(uid), triesRef(uid).get()]);
     return Math.max(0, most - (tries.get('used') ?? 0));
   }
+  // Our own test accounts, by the ID of the guest account, from the server's settings only. Nothing a phone
+  // says makes it one, and with real selling on there are none. They run past their tries and nothing
+  // else: the cap for everyone, the daily limits and the money left for the maker hold for them too.
+  // `left` stays the honest number, so the phone can show both sides.
+  const isTester = (uid) => !live && testers.includes(uid);
   const none = () => new HttpError(402, 'You’re out of tries. A print gets you more.', { reason: 'no-tries' });
 
   /** A new guest account on a phone that already had its free tries starts with none left. */
@@ -195,7 +200,7 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
       }
       await meet(uid, body.device);
       await remember(uid, m);
-      if (await left(uid) < 1) throw none();
+      if (await left(uid) < 1 && !isTester(uid)) throw none();
       await asking(uid);
       if (own) {
         try { await checks.words(body.words, m); } catch (error) {
@@ -225,7 +230,7 @@ export function createLooks({ db, bucket, maker, checks, menu, limits, device = 
       const look = own ? null : m.looks.find((l) => l.id === doc.get('look'));
       if (own ? !m.words : !look) throw new HttpError(410, 'That look isn’t here any more. Pick another one.');
       const most = await allowed(uid);
-      const used = await take(uid, doc.ref, most);
+      const used = await take(uid, doc.ref, isTester(uid) ? Infinity : most);
       let spent = false;
       const began = now();
       try {

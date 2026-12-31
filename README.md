@@ -120,6 +120,7 @@ To switch it on: set the secrets `FAL_KEY` and `DEVICE_KEY`, take the `//` off t
 | `LOOKS_FREE`, `LOOKS_PER_ORDER` | 3, 10 | Tries for everyone, and more for each paid order |
 | `LOOKS_PER_DAY` | 100 | Everyone together. This is the spending cap: at 80% and at the end it logs an error with `alert: looks-cap` |
 | `LOOK_ASKS_PER_PERSON`, `LOOK_REFUSALS_PER_PERSON` | 20, 6 | Daily limits per person |
+| `LOOK_TESTERS` | empty | Our own guest accounts, with commas. They run past their tries, never past the caps on money or per day. Ignored with `SELLING=live`. In the trial it's `testers` in `trial.json` |
 | `DEVICE_KEY_ID` | | Apple's DeviceCheck key. Empty: free tries follow the guest account only |
 
 A reported picture logs an error with `alert: look-reported`. Someone has to look at it within the week, or within a day if there is a kid in it. These alerts and `look-child` need a log alert in Cloud Monitoring on `jsonPayload.alert`.
@@ -175,6 +176,12 @@ Every tap that calls the server gets an ID. The phone and the server write it on
 - **Phone, release builds:** only Crashlytics, with the last steps before a crash.
 - **Never in a log:** photos, tokens, keys, emails, names, addresses. Every line is cleaned on the phone and again on the server.
 - **Alerts:** `monitoring/setup.sh you@example.com` sets up an email for when calls fail. A paid order that can't be printed logs an error with `alert: paid-not-printed`, which needs its own log alert in Cloud Monitoring on `jsonPayload.alert="paid-not-printed"`.
+
+### Premium mode, in debug builds
+
+Settings has a switch, "Premium mode", in debug builds only (`PremiumTest.swift`, compiled out of release builds). On, photo looks act as after buying a print: 10 more tries that don't run out. Off, the app shows and obeys the real count. It counts no purchase and tells the server nothing.
+
+The server still counts the tries itself. To really go past them, put the phone's guest account ID (`uid` in the server's log, for a photo look from that phone) in `LOOK_TESTERS`, or in the trial's `testers`, and deploy. Never in this repo. Nobody else can use it: the ID comes from the verified sign-in, not from anything the phone says, and with `SELLING=live` the list is ignored. Test accounts stay under every other limit: the money in the trial, `LOOKS_PER_DAY`, and the daily limits per person.
 
 ### What we count
 

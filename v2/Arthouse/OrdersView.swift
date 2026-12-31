@@ -79,6 +79,9 @@ struct SettingsView: View {
                 } footer: {
                     Text("Tells us what breaks and what people use. Never your photos, your name or anything you type.")
                 }
+                #if DEBUG
+                Section { PremiumTestSwitch() }
+                #endif
                 if looks.hasAgreed {
                     Section {
                         Button("Stop sending photos") { looks.takeBackYes() }

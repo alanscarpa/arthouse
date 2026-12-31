@@ -3,7 +3,8 @@
 //   node functions/tools/trial.js build <menu folder>
 //       Puts the trial together in .looks-trial/ (never committed). The folder holds menu.json, the .jpg samples it names, and
 //       trial.json: mostCents and prices, and if wanted `models` (image, more, kids, kidsMore, check, second, young) and
-//       `adult: true` and `kids: true`, which switch on the questions about age and about kids.
+//       `adult: true` and `kids: true`, which switch on the questions about age and about kids, and `testers`, our own
+//       guest accounts that may run past their tries. The money in all stays the limit for them too.
 //   APP_CHECK_TOKEN=... node functions/tools/trial.js try <project> <photo.jpg> <look> <out.jpg> [kids]
 //       Makes one real picture the way the phone does, so it costs money. Running it says you are 18. `kids` takes the
 //       road for photos with kids; try that with a picture of grown-ups. The token is the phone's
@@ -59,6 +60,7 @@ async function build(folder) {
   if (isGoogle(money.models?.kids) && !(money.prices?.kids >= 13)) throw new Error('prices.kids: Google\'s model costs 12 cents a picture, so count 13 or more');
   const cents = (n) => Number.isInteger(n) && n > 0;
   if (!cents(money.mostCents) || money.mostCents > 1000 || !cents(money.prices?.paint) || !cents(money.prices?.ask)) throw new Error('trial.json needs mostCents, up to 1000, and prices for paint and ask, in cents');
+  if (money.testers !== undefined && !(Array.isArray(money.testers) && money.testers.length <= 5 && money.testers.every((id) => /^[A-Za-z0-9]{20,40}$/.test(id)))) throw new Error('trial.json: testers is a list of up to 5 guest account IDs');
   await mkdir(join(out, 'trial'), { recursive: true });
   for (const file of ['chunks', 'errors', 'log', 'look-check', 'look-fal', 'look-menu', 'look-who', 'looks', 'looks-api', 'looks-trial', 'orders', 'person', 'purse', 'photo', 'printer', 'catalog', 'art', 'rows', 'mode']) await cp(join(functions, `${file}.js`), join(out, `${file}.js`));
   const pack = JSON.parse(await readFile(join(functions, 'package.json'), 'utf8'));
