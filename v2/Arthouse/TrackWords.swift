@@ -12,6 +12,7 @@ enum TrackEvent: String, CaseIterable {
     case paywallSeen = "paywall_seen"
     case beginCheckout = "begin_checkout"
     case purchase = "purchase"
+    case supportSent = "support_sent"
     case actionFailed = "action_failed"
 
     // This app's own.
@@ -31,7 +32,6 @@ enum TrackEvent: String, CaseIterable {
     case sizePicked = "size_picked"
     case checkoutLeft = "checkout_left"
     case supportOpened = "support_opened"
-    case supportSent = "support_sent"
 }
 
 /// The screens, by the names they have in the counts.

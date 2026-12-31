@@ -16,7 +16,7 @@ struct SupportFields: View {
                     .lineLimit(6...14)
                     .focused(field, equals: .message)
                     .modifier(SupportBox())
-                if message.count >= SupportText.most {
+                if message.count >= SupportText.most || message.utf16.count > SupportText.mostPieces - 20 {
                     Text("That’s as long as it can be.").font(.gabarito(15)).foregroundStyle(Look.quiet)
                 }
             }
@@ -29,7 +29,7 @@ struct SupportFields: View {
                     .autocorrectionDisabled()
                     .focused(field, equals: .email)
                     .modifier(SupportBox())
-                Text("We also get your app and iOS version.").font(.gabarito(15)).foregroundStyle(Look.quiet)
+                Text("We also get your app version, iOS version and iPhone model.").font(.gabarito(15)).foregroundStyle(Look.quiet)
             }
         }
     }

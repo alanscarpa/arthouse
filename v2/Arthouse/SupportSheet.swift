@@ -7,6 +7,7 @@ struct SupportSheet: View {
     let place: String
     var send: (SupportMessage) async throws -> Void = SupportMail.send
 
+    private static let oddEmail = "That email looks off. Fix it, or leave it empty."
     private enum Step: Equatable { case writing, sending, sent(email: String?) }
 
     @Environment(\.dismiss) private var dismiss
@@ -83,20 +84,20 @@ struct SupportSheet: View {
     private func edited() {
         id = ""
         trouble = nil
-        if message.count > SupportText.most { message = String(message.prefix(SupportText.most)) }
+        let fits = SupportText.cut(message)
+        if fits != message { message = fits }
     }
 
     private func submit() {
         guard step == .writing else { return }
         let address = SupportText.trimmed(email)
-        guard address.isEmpty || SupportText.isEmail(address) else {
-            say("That email looks off. Fix it, or leave it empty.")
+        guard address.isEmpty || SupportServer.isEmail(address) else {
+            say(SupportSheet.oddEmail)
             field = .email
             return
         }
         if id.isEmpty { id = UUID().uuidString }
-        let mail = SupportMessage(id: id, text: SupportText.trimmed(message), email: address.isEmpty ? nil : address,
-                                  app: PhoneLog.app, ios: ProcessInfo.processInfo.operatingSystemVersionString)
+        let mail = SupportMessage(id: id, text: SupportText.trimmed(message), email: address.isEmpty ? nil : address)
         field = nil
         trouble = nil
         step = .sending
@@ -106,7 +107,7 @@ struct SupportSheet: View {
     private func deliver(_ mail: SupportMessage) async {
         do {
             try await send(mail)
-            PhoneLog.step("support message: sent")
+            PhoneLog.step("support message: sent", ["support": mail.id.lowercased()])
             Track.event(.supportSent, ["answer": mail.email != nil])
             message = ""
             email = ""
@@ -114,12 +115,9 @@ struct SupportSheet: View {
             AccessibilityNotification.Announcement("Sent. Thank you.").post()
         } catch {
             step = .writing
-            if error is SupportMail.NotConnected {
-                say("This test build can’t send yet. Your message is still here.")
-            } else if !(error is CancellationError) {
-                PhoneLog.fail("support message not sent", error)
-                say(words(for: error))
-            }
+            // The ID is in the server's log too. The words and the email are in neither.
+            PhoneLog.fail("send support", error, ["support": mail.id.lowercased()])
+            say(words(for: error as? SupportServer.Trouble ?? .serverDown))
         }
     }
 
@@ -128,11 +126,13 @@ struct SupportSheet: View {
         AccessibilityNotification.Announcement(words).post()
     }
 
-    private func words(for error: Error) -> String {
-        switch error as? Backend.Failure {
-        case .offline: return "No connection. Your message is still here, so send it when you’re back online."
-        case .said(429, _, _): return "That’s all we can take from one phone today. Your message is still here for tomorrow."
-        default: return "That didn’t send. Your message is still here. Try again in a minute."
+    private func words(for trouble: SupportServer.Trouble) -> String {
+        switch trouble {
+        case .offline, .noProof: return "That didn’t send. Your message is still here. Check your connection and try again."
+        case .oddEmail: return SupportSheet.oddEmail
+        case .tooMany: return "We can’t take more messages today. Yours is still here for tomorrow."
+        case .notSetUp where !SupportServer.isLive: return "This test build can’t send yet. Your message is still here."
+        case .notSetUp, .refused, .notTrusted, .serverDown: return "That didn’t send, and it’s our fault. Your message is still here. Try again later."
         }
     }
 }
@@ -142,5 +142,5 @@ struct SupportSheet: View {
 }
 
 #Preview("Offline") {
-    SupportSheet(place: "shop") { _ in throw Backend.Failure.offline }
+    SupportSheet(place: "shop") { _ in throw SupportServer.Trouble.offline }
 }

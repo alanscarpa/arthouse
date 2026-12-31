@@ -41,7 +41,7 @@ targets:
       path: Arthouse/Info.plist
       properties:
         CFBundleDisplayName: $(APP_NAME)
-        CFBundleShortVersionString: "2.0.16"
+        CFBundleShortVersionString: "2.0.17"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UIAppFonts: [Gabarito-Medium.ttf, Gabarito-Bold.ttf, Gabarito-ExtraBold.ttf, Gabarito-Black.ttf]

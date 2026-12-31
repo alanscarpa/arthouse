@@ -9,7 +9,7 @@ struct SupportSentView: View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: "checkmark.circle.fill").font(.system(.largeTitle, weight: .black)).accessibilityHidden(true)
             Text("Got it. Thanks!").font(.gabarito(24, .black))
-            if let email { Text(verbatim: "Our answer goes to \(email).").font(.gabarito(17)) }
+            if let email { Text(verbatim: "If we have an answer, it goes to \(email).").font(.gabarito(17)) }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)

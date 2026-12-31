@@ -10,7 +10,7 @@
 
 **How long:** a photo you didn't pay for is deleted after a day. A photo you ordered is deleted 30 days after you pay, the address after 180 days. We keep the rest of the order for our books.
 
-**When you write to us:** the form under "Help or ideas" sends your message, your email if you give one, and your app and iOS version. We use them to answer you and to fix things. *(How long we keep them, and who carries the mail, goes in once that part is built.)*
+**When you write to us:** the form under "Help or ideas" sends us your message and, if you add it, your email address, so we can answer you. Your app version, iOS version and iPhone model go along, to help us find the problem. We use this only to help you and to make the app better. Google runs the server it passes through, and Resend delivers it to our inbox and keeps a copy for up to 30 days. We keep your message until we no longer need it, and you can ask us to delete it. To stop spam, we keep a scrambled form of your internet address for a few days. *(Only goes in once this is switched on.)*
 
 **Crashes and use:** Google (Firebase Crashlytics and Analytics) gets crash reports, the kind of phone, the app version, your rough region and which parts of the app you used: a poster opened, a picture hung, a photo picked, a size chosen, a print ordered. It uses a random number for this install, not your name. It never gets your photos, your name, your address or anything you type, and we don't connect those counts to your orders. You can turn all of it off in Settings, under "Share crash and usage reports". No ads, no tracking across other apps.
 

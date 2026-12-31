@@ -1,25 +1,18 @@
 import Foundation
 
-/// Sends the help form on its way. The one piece to replace once the shared way to send is there:
-/// fill in `send`, turn on `isConnected`. Everything else stays as it is.
-///
-/// `send` throws `Backend.Failure.offline` without a connection, and `Backend.Failure.said` when the
-/// server says no. It never logs the message or the email.
+/// Between the help form and `SupportServer`, the part every app shares.
 enum SupportMail {
-    static let isConnected = false
-
     /// Until it can send, only our own test builds show the form.
     static var isShown: Bool {
         #if DEBUG
         return true
         #else
-        return isConnected
+        return SupportServer.isLive
         #endif
     }
 
-    struct NotConnected: Error {}
-
+    /// Returns once it's really on its way. Otherwise throws a `SupportServer.Trouble`.
     static func send(_ message: SupportMessage) async throws {
-        throw NotConnected()
+        try await SupportServer.send(id: message.id, message: message.text, email: message.email)
     }
 }

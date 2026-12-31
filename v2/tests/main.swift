@@ -28,9 +28,10 @@ check(TrackFacts.clean(["code": "NSURLErrorDomain -1001"])["code"] as? String ==
 check(TrackFacts.code("payment page not opened") == "payment-page-not-opened", "a step as a code")
 
 // The help form.
-for good in ["sam@example.com", "sam.o+art@mail.example.co.uk"] { check(SupportText.isEmail(good), "an email: \(good)") }
-for bad in ["sam", "sam@", "@example.com", "sam@example", "sam@example.", "sam@example..com", "sam @example.com", "a@b.com, c@d.com"] { check(!SupportText.isEmail(bad), "not an email: \(bad)") }
 check(SupportText.trimmed(" \n hi \n") == "hi" && SupportText.trimmed(" \n ").isEmpty, "nothing but spaces is empty")
+check(SupportText.cut("hi") == "hi" && SupportText.cut(String(repeating: "a", count: 4_001)).count == 4_000, "long messages stop at 4,000 letters")
+let families = SupportText.cut(String(repeating: "👨‍👩‍👧‍👦", count: 3_000))
+check(families.utf16.count <= 8_000 && families.utf16.count > 7_980 && families.allSatisfy { $0 == "👨‍👩‍👧‍👦" }, "emoji stop where the server does, whole")
 
 // How a photo fits a print.
 let tall = PhotoFit.crop(photoWidth: 3000, photoHeight: 4000, shape: 12.0 / 16)
