@@ -58,7 +58,7 @@ async function build(folder) {
   }
   if (isGoogle(money.models?.kids) && !(money.prices?.kids >= 13)) throw new Error('prices.kids: Google\'s model costs 12 cents a picture, so count 13 or more');
   const cents = (n) => Number.isInteger(n) && n > 0;
-  if (!cents(money.mostCents) || money.mostCents > 500 || !cents(money.prices?.paint) || !cents(money.prices?.ask)) throw new Error('trial.json needs mostCents, up to 500, and prices for paint and ask, in cents');
+  if (!cents(money.mostCents) || money.mostCents > 1000 || !cents(money.prices?.paint) || !cents(money.prices?.ask)) throw new Error('trial.json needs mostCents, up to 1000, and prices for paint and ask, in cents');
   await mkdir(join(out, 'trial'), { recursive: true });
   for (const file of ['chunks', 'errors', 'log', 'look-check', 'look-fal', 'look-menu', 'look-who', 'looks', 'looks-api', 'looks-trial', 'orders', 'person', 'purse', 'photo', 'printer', 'catalog', 'art', 'rows', 'mode']) await cp(join(functions, `${file}.js`), join(out, `${file}.js`));
   const pack = JSON.parse(await readFile(join(functions, 'package.json'), 'utf8'));
